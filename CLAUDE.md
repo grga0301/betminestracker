@@ -65,6 +65,7 @@ Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 3
 - The Vercel build runs `tsc`; a type error breaks the deploy. Chaining `npx tsc … | head && git push` does **not** stop on errors — check `tsc` exit code explicitly before pushing (this once pushed a TS error).
 - DB changes ship as hand-written SQL in `prisma/migrations/` and are applied by `prisma migrate deploy` in the workflows. Vercel deploys immediately on push, so after adding a column run `gh workflow run daily-ext-tips.yml` right away or the API errors until the migration applies.
 - When editing files with Python heredocs, `'\n'` inside a normal Python string becomes a real newline in TS source → syntax error. Use the Edit tool or raw strings.
+- Same trap, but silent: a regex `\b` passed through a shell/Python string can land in the file as a backspace byte (0x08). `tsc` passes and the regex just never matches (from 2026-11-01 to 11-29 this disabled the guard against reading "<team> to win to nil" as a plain win, and the "F.C." collapse). Edit anything with backslashes with the Edit/Write tools; the diff does not show the byte, `cat -v` does.
 
 **Secrets present:** `DATABASE_URL`, `GEMINI_API_KEY`, `RAPIDAPI_KEY`, `API_FOOTBALL_KEY` (account suspended), `SCRAPEDO_TOKEN`, `JINA_API_KEY`, `SPORTSAPIPRO_KEY`, `LIVEFOOTBALLAPI_KEY`, `TELEGRAM_BOT_TOKEN` (@BetaraTracker_bot), `TELEGRAM_CHAT_ID` (group), `FOREBET_PROXY_*` (unused), `FB_*` (unused). Pass `JINA_API_KEY`/Telegram vars in the workflow-level `env:` block, otherwise a step silently skips features.
 

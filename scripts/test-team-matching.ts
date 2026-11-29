@@ -14,7 +14,8 @@ const SAME: [string, string][] = [
   ['PSV II', 'Jong PSV'], ['Nordsjælland', 'Nordsjaelland'], ['Paris FC', 'Paris FC'], ['Dundee United', 'Dundee United'], ['Hoffenheim', 'TSG Hoffenheim'],
   ['Betis', 'Real Betis'], ['Dortmund', 'Borussia Dortmund'], ['Brighton', 'Brighton & Hove Albion'], ['Brugge', 'Club Brugge KV'],
   ['Bayer Leverkusen', 'Bayer 04 Leverkusen'], ['Wolverhampton', 'Wolverhampton Wanderers'], ['Mallorca', 'RCD Mallorca'], ['Stuttgart', 'VfB Stuttgart'],
-  ['Fortuna Köln', 'Fortuna Köln'],
+  ['Fortuna Köln', 'Fortuna Köln'], ['CS U Craiova', 'Universitatea Craiova'], ['CS U Craiova', 'Univ. Craiova'],
+  ['CS Universitatea Craiova', 'Universitatea Craiova'],
 ];
 
 // Must NOT match: different clubs that share a word, a prefix or a similar spelling (every one of these was a real false positive).
@@ -29,6 +30,7 @@ const DIFFERENT: [string, string][] = [
   ['Real Sociedad', 'Real Sociedad II'], ['Arsenal', 'Arsenal U21'], ['Al Rayyan SC B', 'Al-Rayyan SC'], ['Sport', 'ES Zarzis'],
   ['Sport', 'Esperence Sportive de Zarzis'], ['Barcelona', 'Barcelona Women'], ['Newcastle United', 'Newcastle Jets'], ['Sheffield United', 'Sheffield Wednesday'],
   ['Fortuna Köln', 'FC Cologne'], ['Fortuna Köln', 'Köln'], ['Fortuna Köln', 'FC Köln'], ['Paris FC', 'Paris Saint-Germain'], ['Dundee', 'Dundee United'],
+  ['CS U Craiova', 'FC U Craiova 1948'], ['Universitatea Craiova', 'Universitatea Cluj'],
 ];
 
 let bad = 0;

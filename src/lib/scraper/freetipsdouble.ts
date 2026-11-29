@@ -33,6 +33,12 @@ export function mapDoubleMarket(rawMarket: string, rawPick: string, home: string
   const sideLabel = (s: 'Home' | 'Away' | 'Draw') => (s === 'Draw' ? 'Draw' : `${s} Win`);
   const btts = (v: string) => (/^yes$/i.test(v) ? 'BTTS - Yes' : /^no$/i.test(v) ? 'BTTS - No' : null);
 
+  // "To Win to Nil": "Brighton to win to nil" → "Home Win to Nil". Checked first: such a bet must never become a plain win.
+  if (/to nil/i.test(`${market} ${pick}`)) {
+    const team = pick.replace(/\s+(?:to\s+)?win\s+to\s+nil$/i, '');
+    const s = /\b(nil|no|not|yes|or|draw|over|under|both|btts)\b/i.test(team) ? null : side(team);
+    return s === 'Home' || s === 'Away' ? `${s} Win to Nil` : `${rawMarket}: ${pick}`;
+  }
   // Handicap: "Roma (-1)" must NOT be read as a plain win — keep the handicap ("Home -1")
   if (/handicap/.test(market)) {
     const hc = pick.match(/\(([+-]\d+(?:\.\d+)?)\)/)?.[1];

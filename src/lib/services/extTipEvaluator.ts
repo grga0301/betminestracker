@@ -74,7 +74,7 @@ function withSides(leg: string, homeTeam?: string, awayTeam?: string): string {
 
   // Last resort: a leg that is ONLY a team name ("Bayern Munich and Both Teams To Score") means that team wins. It must not
   // contain any market word, otherwise "<team> to win to nil" or "<team> -1" would be read as a plain win.
-  if (homeTeam && awayTeam && !/(win|wins|draw|nil|over|under|btts|goal|goals|score|yes|no|to|or)|[+-]\d/i.test(l)) {
+  if (homeTeam && awayTeam && !/\b(win|wins|draw|nil|over|under|btts|goal|goals|score|yes|no|to|or)\b|[+-]\d/i.test(l)) {
     const h = teamsMatch(l, homeTeam);
     const a = teamsMatch(l, awayTeam);
     if (h && !a) return 'home win';
@@ -94,7 +94,10 @@ export function evaluateExtMarket(
   homeTeam?: string,
   awayTeam?: string
 ): Result | null {
-  const legs = market.split(/\s*(?:&|\+|\band\b)\s*/i).filter(Boolean);
+  // FreeTips Daily Double tickets stored before its "To Win to Nil" market was mapped carry the label in front of the bet.
+  // Only dropped when the bet itself says "win to nil", so a bare team name can never turn into a plain win.
+  const bet = market.replace(/^\s*to win to nil\s*:\s*(?=.*\bwin to nil\s*$)/i, '');
+  const legs = bet.split(/\s*(?:&|\+|\band\b)\s*/i).filter(Boolean);
   const results = legs.map((l) => evaluateLeg(withSides(l, homeTeam, awayTeam).replace(/\s+to win$/i, ' win'), home, away));
   if (results.length === 0 || results.some((r) => r === null)) return null;
   return results.every((r) => r === 'WIN') ? 'WIN' : 'LOSS';

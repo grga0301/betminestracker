@@ -28,6 +28,10 @@ const TEAM_ALIASES: Record<string, string> = {
   wolves: 'wolverhamptonwanderers',
   inter: 'internazionale',
   intermilan: 'internazionale',
+  // "CS U Craiova" (FreeTips) = "Universitatea Craiova" (ESPN, SportsAPIPro) = "Univ. Craiova" (LiveFootballAPI).
+  csucraiova: 'universitateacraiova',
+  csuniversitateacraiova: 'universitateacraiova',
+  univcraiova: 'universitateacraiova',
 };
 
 // Club-name filler words that differ between sources ("Celta de Vigo" vs "Celta Vigo").
@@ -64,7 +68,7 @@ function normalize(name: string): string {
 function nameTokens(name: string): string[] {
   return stripMarks(name)
     .toLowerCase()
-    .replace(/(?:[a-z]\.){2,}/g, (m) => m.replace(/\./g, '')) // "F.C." / "A.F.C." -> "fc" / "afc"
+    .replace(/\b(?:[a-z]\.){2,}/g, (m) => m.replace(/\./g, '')) // "F.C." / "A.F.C." -> "fc" / "afc"
     .split(/[^a-z0-9]+/)
     .filter((t) => t && !TEAM_STOPWORDS.has(t));
 }
