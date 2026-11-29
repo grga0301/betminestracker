@@ -37,6 +37,13 @@ Vercel only serves the UI and read APIs. **All scraping/resolving runs in GitHub
 
 
 ## Result resolution
+**Which match may settle a tip** (`npm run test:results`; all three rules were added 2026-11-29 after a UEFA Youth League score, a women's match and a not-yet-played match had settled tips):
+1. Same side of the club (`teamSides.ts`: first team / U-age / reserves / women). Every matcher, including the loose Zulubet one, compares this first. ESPN names women's teams like men's, so competitions in `ESPN_WOMEN_LEAGUES` get a " W" suffix.
+2. Same home/away order. Swapped pairings are refused in every source (0 of 1254 settled tips existed only swapped).
+3. Only once the match can be over (`matchCanBeOver`: kickoff + 2.5 h, without a kickoff the next day) — in all resolve scripts, not only for ticket legs.
+
+Known open: ESPN and some APIs report the score including extra time (bets settle at 90'); FST picks such as "Double Chance (Win or Draw)" / "Draw No Bet" are stored under market "Draw" and judged by that label (wrong when the team wins; a draw-no-bet draw is not VOID).
+
 Cascade in `fetchScoreFromSportsDB` (`fstResultFetcher.ts`): TheSportsDB → Zulubet lists → ESPN (`soccer/all` + league codes; also yesterday's `all`) → **SportsAPIPro** → SportAPI7 → SofaScore → API-Football → **web search** (`searchScoreFetcher.ts`) → Gemini grounded search.
 - **TheSportsDB:** the old free key `3` was permanently disabled (403); use `123`. Rate limited (429 from GitHub IPs), so calls are throttled.
 - **ESPN:** valid codes are lowercase (`uefa.champions`, `uefa.europa`, `uefa.europa.conf`); `hrv.1` is invalid. `soccer/all?limit=500` covers most leagues.
@@ -84,6 +91,7 @@ Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 3
 ```
 npx tsc --noEmit -p .            # typecheck (must be exit 0 before pushing)
 npx next build                   # production build (delete .next first if stale type errors appear)
+npm run test:results             # which finished match may settle a tip (run after touching any result matcher)
 npm run scrape:ext / resolve:ext # need DATABASE_URL (Actions only in practice)
 npx tsx scripts/backtest-zulu.ts [days]   # read-only backtest of the Zulubet rule; be gentle with the site
 gh workflow run daily-ext-tips.yml        # trigger on GitHub

@@ -3,33 +3,17 @@
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingFstTips, updateFstTipResult, getAllFstTips } from '../src/lib/services/fstService';
-import { fetchScoreFromSportsDB, kickoffMsFrom } from '../src/lib/services/fstResultFetcher';
+import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver, teamsMatch } from '../src/lib/services/fstResultFetcher';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
-
-function normalizeTeam(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
 
 function findInDailyResults(
   daily: { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number }[],
   homeTeam: string,
   awayTeam: string
 ): { homeScore: number; awayScore: number } | null {
-  const nh = normalizeTeam(homeTeam);
-  const na = normalizeTeam(awayTeam);
-  for (const r of daily) {
-    const rh = normalizeTeam(r.homeTeam);
-    const ra = normalizeTeam(r.awayTeam);
-    const hm = rh === nh || rh.includes(nh) || nh.includes(rh);
-    const am = ra === na || ra.includes(na) || na.includes(ra);
-    if (hm && am) return { homeScore: r.homeScore, awayScore: r.awayScore };
-    // reversed
-    const rhm = rh === na || rh.includes(na) || na.includes(rh);
-    const ram = ra === nh || ra.includes(nh) || nh.includes(ra);
-    if (rhm && ram) return { homeScore: r.awayScore, awayScore: r.homeScore };
-  }
-  return null;
+  const r = daily.find((r) => teamsMatch(r.homeTeam, homeTeam) && teamsMatch(r.awayTeam, awayTeam));
+  return r ? { homeScore: r.homeScore, awayScore: r.awayScore } : null;
 }
 
 async function main() {
@@ -61,13 +45,21 @@ async function main() {
     console.log(`─── FST Tip ${tip.date}: ${tip.homeTeam} vs ${tip.awayTeam} ───`);
     console.log(`    Pick: ${tip.pick} | Market: ${tip.market}`);
 
+    const kickoffMs = kickoffMsFrom(tip.date, tip.kickoff);
+    // Covers the BetMines fallbacks below too: before kickoff they can only return another match or a "0-0" placeholder.
+    if (!matchCanBeOver(tip.date, kickoffMs)) {
+      console.log('  ⏳ Match not over yet — keeping PENDING\n');
+      continue;
+    }
+
     let score: { homeScore: number; awayScore: number } | null = null;
 
     // 1. Try TheSportsDB
     console.log('  🔍 Trying TheSportsDB...');
-    score = await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, tip.date, kickoffMsFrom(tip.date, tip.kickoff));
+    score = await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, tip.date, kickoffMs);
     // FST publishes the pick the day before, so the stored date can be a day earlier than the match.
-    score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, new Date(Date.parse(tip.date) + 864e5).toISOString().slice(0, 10));
+    const nextDay = new Date(Date.parse(tip.date) + 864e5).toISOString().slice(0, 10);
+    score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, nextDay, kickoffMsFrom(nextDay, tip.kickoff));
     if (score) {
       console.log(`  ✓ TheSportsDB: ${score.homeScore}-${score.awayScore}`);
     } else {
@@ -83,8 +75,12 @@ async function main() {
       // 3. Final fallback: betmines football-results page (comprehensive)
       console.log('  🔍 Trying betmines football-results...');
       for (let attempt = 1; attempt <= 3; attempt++) {
-        score = await scrapeMatchResult(tip.homeTeam, tip.awayTeam);
-        if (score) break;
+        const candidate = await scrapeMatchResult(tip.homeTeam, tip.awayTeam);
+        // 0-0 from this text scraper is ambiguous (it may be a placeholder), as in resolve.ts
+        if (candidate && (candidate.homeScore > 0 || candidate.awayScore > 0)) {
+          score = candidate;
+          break;
+        }
         if (attempt < 3) await new Promise((r) => setTimeout(r, 3000));
       }
       if (score) {

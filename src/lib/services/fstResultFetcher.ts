@@ -1,5 +1,10 @@
 // src/lib/services/fstResultFetcher.ts
 // Fetches match results: TheSportsDB → ESPN → SofaScore
+//
+// Two rules hold for every source here: a result is taken only from the same side of a club (first team / youth / reserves /
+// women, see teamSides.ts) and only from the same home/away order — a "swapped" pairing is another fixture.
+
+import { sideKey } from './teamSides';
 
 // Compact names that sources spell very differently.
 const TEAM_ALIASES: Record<string, string> = {
@@ -50,12 +55,6 @@ function stripMarks(name: string): string {
 // Clubs whose names are a word-prefix of a different club (compact, without filler): never the same team.
 const DISTINCT_CLUBS = new Set(['parisfc|parissaintgermain', 'dundee|dundeeunited', 'inter|intermiami', 'fortunakoln|koln', 'cologne|fortunakoln', 'fccologne|fortunakoln', 'fckoln|fortunakoln']);
 
-// Words that mark a reserve / youth / women's side: such a team is never the same as the first team ("PSV" vs "Jong PSV").
-const SIDE_MARKERS = new Set(['jong', 'ii', 'iii', 'b', 'u17', 'u18', 'u19', 'u20', 'u21', 'u23', 'reserves', 'youth', 'women', 'ladies', 'lionesses', 'lyonnes', 'feminin', 'femenil', 'fem']);
-function sideMarkers(name: string): string {
-  return nameTokens(name).filter((t) => SIDE_MARKERS.has(t)).sort().join(',');
-}
-
 function compactOf(name: string): string {
   return stripMarks(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
@@ -77,7 +76,7 @@ export function teamsMatch(a: string, b: string): boolean {
   const na = normalize(a);
   const nb = normalize(b);
   if (na === nb) return true;
-  if (sideMarkers(a) !== sideMarkers(b)) return false; // first team vs reserve / youth / women's side
+  if (sideKey(a) !== sideKey(b)) return false; // first team vs reserve / youth / women's side ("PSV" vs "Jong PSV")
   if (DISTINCT_CLUBS.has([compactOf(a), compactOf(b)].sort().join('|'))) return false;
   // One compact name at the start or end of the other, from 4 letters on ("Farnham" / "Farnham Town", "Roma" / "AS Roma").
   // Matches in the middle do not count ("Aris" in "Paris", "Sport" in "Esperence Sportive"); whole words in the middle are
@@ -190,14 +189,11 @@ function findInSportsDBEvents(events: any[], homeTeam: string, awayTeam: string,
     const evHome = ev.strHomeTeam ?? '';
     const evAway = ev.strAwayTeam ?? '';
     noteNameMiss(homeTeam, awayTeam, evHome, evAway, 'TheSportsDB', date);
-    const homeOk = teamsMatch(evHome, homeTeam) || teamsMatch(evHome, awayTeam);
-    const awayOk = teamsMatch(evAway, awayTeam) || teamsMatch(evAway, homeTeam);
-    if (!homeOk || !awayOk) continue;
+    if (!teamsMatch(evHome, homeTeam) || !teamsMatch(evAway, awayTeam)) continue;
     const intHome = parseInt(ev.intHomeScore ?? '', 10);
     const intAway = parseInt(ev.intAwayScore ?? '', 10);
     if (isNaN(intHome) || isNaN(intAway)) continue;
-    if (teamsMatch(evHome, homeTeam)) return { homeScore: intHome, awayScore: intAway };
-    return { homeScore: intAway, awayScore: intHome };
+    return { homeScore: intHome, awayScore: intAway };
   }
   return null;
 }
@@ -223,11 +219,7 @@ function sportsDbQueries(homeTeam: string, awayTeam: string): string[] {
     [stripped(homeTeam), stripped(awayTeam)],
     [first(homeTeam), first(awayTeam)],
   ];
-  const out = new Set<string>();
-  for (const [h, a] of variants) {
-    out.add(`${h} vs ${a}`);
-    out.add(`${a} vs ${h}`);
-  }
+  const out = new Set(variants.map(([h, a]) => `${h} vs ${a}`));
   return [...out].map((q) => encodeURIComponent(q));
 }
 
@@ -262,6 +254,44 @@ const ESPN_LEAGUES = [
   'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
 ];
 
+// ESPN names women's teams exactly like the men's ("Manchester United"), so the competition id has to tell them apart.
+// Ids of every competition ESPN lists with gender FEMALE (sports.core.api.espn.com/v2/sports/soccer/leagues, 2026-11-29),
+// without 5692 (CONCACAF Champions Cup, a men's tournament that is mislabelled there).
+const ESPN_WOMEN_LEAGUES = new Set(
+  ('795 3923 3925 5342 5499 8097 8301 17915 18969 18992 19483 19728 19868 19945 20115 20226 20381 20566 20571 20649 20703 ' +
+    '20865 20955 20956 21191 21211 22060 22946 23088 23286 23390 23523 23537 23541 23633 24079 24081 24405 24458').split(' ')
+);
+
+export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): MatchScore | null {
+  for (const event of events) {
+    const competition = event.competitions?.[0];
+    if (!competition) continue;
+    const statusName: string = competition.status?.type?.name ?? '';
+    if (!statusName.includes('FINAL') && !statusName.includes('FULL')) continue;
+
+    const competitors: any[] = competition.competitors ?? [];
+    const home = competitors.find((c) => c.homeAway === 'home');
+    const away = competitors.find((c) => c.homeAway === 'away');
+    if (!home || !away) continue;
+
+    const women = ESPN_WOMEN_LEAGUES.has(String(event.uid ?? '').match(/~l:(\d+)/)?.[1] ?? '');
+    const named = (team: any): string => {
+      const name: string = team?.displayName ?? team?.name ?? '';
+      return women && !sideKey(name).includes('W') ? `${name} W` : name;
+    };
+    const homeName = named(home.team);
+    const awayName = named(away.team);
+    noteNameMiss(homeTeam, awayTeam, homeName, awayName, 'ESPN', date);
+    if (!teamsMatch(homeName, homeTeam) || !teamsMatch(awayName, awayTeam)) continue;
+
+    const hs = parseInt(home.score ?? '', 10);
+    const as_ = parseInt(away.score ?? '', 10);
+    if (isNaN(hs) || isNaN(as_)) continue;
+    return { homeScore: hs, awayScore: as_ };
+  }
+  return null;
+}
+
 async function fetchFromESPNLeagues(homeTeam: string, awayTeam: string, date: string, leagues: string[]): Promise<MatchScore | null> {
   const d = date.replace(/-/g, '');
   const results = await Promise.allSettled(
@@ -275,31 +305,8 @@ async function fetchFromESPNLeagues(homeTeam: string, awayTeam: string, date: st
 
   for (const result of results) {
     if (result.status !== 'fulfilled' || !result.value) continue;
-    for (const event of result.value.events ?? []) {
-      const competition = event.competitions?.[0];
-      if (!competition) continue;
-      const statusName: string = competition.status?.type?.name ?? '';
-      if (!statusName.includes('FINAL') && !statusName.includes('FULL')) continue;
-
-      const competitors: any[] = competition.competitors ?? [];
-      const home = competitors.find((c) => c.homeAway === 'home');
-      const away = competitors.find((c) => c.homeAway === 'away');
-      if (!home || !away) continue;
-
-      const homeName: string = home.team?.displayName ?? home.team?.name ?? '';
-      const awayName: string = away.team?.displayName ?? away.team?.name ?? '';
-      noteNameMiss(homeTeam, awayTeam, homeName, awayName, 'ESPN', date);
-      const homeOk = teamsMatch(homeName, homeTeam) || teamsMatch(homeName, awayTeam);
-      const awayOk = teamsMatch(awayName, awayTeam) || teamsMatch(awayName, homeTeam);
-      if (!homeOk || !awayOk) continue;
-
-      const hs = parseInt(home.score ?? '', 10);
-      const as_ = parseInt(away.score ?? '', 10);
-      if (isNaN(hs) || isNaN(as_)) continue;
-
-      if (teamsMatch(homeName, homeTeam)) return { homeScore: hs, awayScore: as_ };
-      return { homeScore: as_, awayScore: hs };
-    }
+    const found = findInEspnEvents(result.value.events ?? [], homeTeam, awayTeam, date);
+    if (found) return found;
   }
   return null;
 }
@@ -333,23 +340,21 @@ async function fetchFromSportApi7(homeTeam: string, awayTeam: string, date: stri
     const statusCode: number = event.status?.code ?? 0;
     const evHome: string = event.homeTeam?.name ?? '';
     const evAway: string = event.awayTeam?.name ?? '';
-    const homeOk = teamsMatch(evHome, homeTeam) || teamsMatch(evHome, awayTeam);
-    const awayOk = teamsMatch(evAway, awayTeam) || teamsMatch(evAway, homeTeam);
+    const pairing = teamsMatch(evHome, homeTeam) && teamsMatch(evAway, awayTeam);
 
     // Log when we find the match (regardless of status)
-    if (homeOk && awayOk) {
+    if (pairing) {
       console.log(`  [SportAPI7] Found match: ${evHome} vs ${evAway}, status: ${statusCode}, score: ${event.homeScore?.current}-${event.awayScore?.current}`);
     }
 
     if (statusCode !== 100 && statusCode !== 110 && statusCode !== 120) continue;
-    if (!homeOk || !awayOk) continue;
+    if (!pairing) continue;
 
     const hs = event.homeScore?.current ?? event.homeScore?.normaltime;
     const as_ = event.awayScore?.current ?? event.awayScore?.normaltime;
     if (hs === undefined || hs === null || as_ === undefined || as_ === null) continue;
 
-    if (teamsMatch(evHome, homeTeam)) return { homeScore: hs, awayScore: as_ };
-    return { homeScore: as_, awayScore: hs };
+    return { homeScore: hs, awayScore: as_ };
   }
   return null;
 }
@@ -379,16 +384,13 @@ async function fetchFromApiFootball(homeTeam: string, awayTeam: string, date: st
   for (const item of json.response ?? []) {
     const evHome: string = item.teams?.home?.name ?? '';
     const evAway: string = item.teams?.away?.name ?? '';
-    const homeOk = teamsMatch(evHome, homeTeam) || teamsMatch(evHome, awayTeam);
-    const awayOk = teamsMatch(evAway, awayTeam) || teamsMatch(evAway, homeTeam);
-    if (!homeOk || !awayOk) continue;
+    if (!teamsMatch(evHome, homeTeam) || !teamsMatch(evAway, awayTeam)) continue;
 
     const hs = item.goals?.home ?? item.score?.fulltime?.home;
     const as_ = item.goals?.away ?? item.score?.fulltime?.away;
     if (hs === null || hs === undefined || as_ === null || as_ === undefined) continue;
 
-    if (teamsMatch(evHome, homeTeam)) return { homeScore: hs, awayScore: as_ };
-    return { homeScore: as_, awayScore: hs };
+    return { homeScore: hs, awayScore: as_ };
   }
   return null;
 }
@@ -415,16 +417,13 @@ async function fetchFromSofaScore(homeTeam: string, awayTeam: string, date: stri
 
     const evHome: string = event.homeTeam?.name ?? '';
     const evAway: string = event.awayTeam?.name ?? '';
-    const homeOk = teamsMatch(evHome, homeTeam) || teamsMatch(evHome, awayTeam);
-    const awayOk = teamsMatch(evAway, awayTeam) || teamsMatch(evAway, homeTeam);
-    if (!homeOk || !awayOk) continue;
+    if (!teamsMatch(evHome, homeTeam) || !teamsMatch(evAway, awayTeam)) continue;
 
     const hs: number = event.homeScore?.current ?? event.homeScore?.normaltime;
     const as_: number = event.awayScore?.current ?? event.awayScore?.normaltime;
     if (hs === undefined || as_ === undefined) continue;
 
-    if (teamsMatch(evHome, homeTeam)) return { homeScore: hs, awayScore: as_ };
-    return { homeScore: as_, awayScore: hs };
+    return { homeScore: hs, awayScore: as_ };
   }
   return null;
 }
@@ -440,12 +439,27 @@ export function kickoffMsFrom(date: string, hhmm?: string | null): number | unde
   return m ? Date.parse(`${date}T${m[1].padStart(2, '0')}:${m[2]}:00Z`) : undefined;
 }
 
+export const MATCH_DURATION_MS = 2.5 * 3600 * 1000;
+
+/**
+ * Whether the tipped match can be over. Until then nothing may settle the tip: the only finished game of the same two names
+ * would be another one (a youth or women's match earlier that day, or the day before).
+ */
+export function matchCanBeOver(date: string, kickoffMs?: number, now = Date.now()): boolean {
+  if (kickoffMs !== undefined && !Number.isNaN(kickoffMs)) return now >= kickoffMs + MATCH_DURATION_MS;
+  return date < new Date(now).toISOString().slice(0, 10);
+}
+
 export async function fetchScoreFromSportsDB(
   homeTeam: string,
   awayTeam: string,
   date: string,
   kickoffMs?: number
 ): Promise<MatchScore | null> {
+  if (!matchCanBeOver(date, kickoffMs)) {
+    console.log('  [Fetch] match cannot be over yet — not looked up');
+    return null;
+  }
   resetNameMissLog();
   console.log(`  [Fetch] TheSportsDB...`);
   const sportsDb = await fetchFromSportsDB(homeTeam, awayTeam, date);

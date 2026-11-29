@@ -8,29 +8,13 @@ import { PrismaClient } from '@prisma/client';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
 import { evaluateDouble } from '../src/lib/services/resultEvaluator';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
-import { fetchScoreFromSportsDB } from '../src/lib/services/fstResultFetcher';
+import { fetchScoreFromSportsDB, teamsMatch } from '../src/lib/services/fstResultFetcher';
 
 type DailyResult = { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number };
 
-function normalizeTeam(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
 function findScore(daily: DailyResult[], home: string, away: string): { homeScore: number; awayScore: number } | null {
-  const nh = normalizeTeam(home);
-  const na = normalizeTeam(away);
-  for (const r of daily) {
-    const rh = normalizeTeam(r.homeTeam);
-    const ra = normalizeTeam(r.awayTeam);
-    const homeMatch = rh === nh || rh.includes(nh) || nh.includes(rh);
-    const awayMatch = ra === na || ra.includes(na) || na.includes(ra);
-    if (homeMatch && awayMatch) return { homeScore: r.homeScore, awayScore: r.awayScore };
-    // Also try reversed
-    const revHomeMatch = rh === na || rh.includes(na) || na.includes(rh);
-    const revAwayMatch = ra === nh || ra.includes(nh) || nh.includes(ra);
-    if (revHomeMatch && revAwayMatch) return { homeScore: r.awayScore, awayScore: r.homeScore };
-  }
-  return null;
+  const r = daily.find((r) => teamsMatch(r.homeTeam, home) && teamsMatch(r.awayTeam, away));
+  return r ? { homeScore: r.homeScore, awayScore: r.awayScore } : null;
 }
 
 const prisma = new PrismaClient();

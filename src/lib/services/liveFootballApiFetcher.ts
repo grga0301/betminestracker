@@ -98,7 +98,6 @@ export async function fetchScoreFromLiveFootballApi(
       if (status !== 'finished' || hs === null || as === null) continue;
       noteNameMiss(home, away, h, a, 'LiveFootballAPI', day);
       if (teamsMatch(h, home) && teamsMatch(a, away)) return { homeScore: hs, awayScore: as };
-      if (teamsMatch(h, away) && teamsMatch(a, home)) return { homeScore: as, awayScore: hs };
     }
   }
   return null;

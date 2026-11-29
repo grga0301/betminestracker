@@ -4,6 +4,7 @@
 // We turn the bulk list into a short list: the most probable single-outcome picks priced 1.70–2.20.
 
 import { parse, type HTMLElement } from 'node-html-parser';
+import { sameSide } from '../services/teamSides';
 import type { ExtScrapedTip } from './tiporacle';
 
 const BASE = 'https://www.zulubet.com';
@@ -150,11 +151,30 @@ const plain = (n: string) =>
     .replace(/\brep\.?\s+of\b/g, 'republic of')
     .replace(/[^a-z0-9]/g, '');
 
-/** Team names differ between sites ("Rep of Ireland" / "Republic of Ireland"), so compare loosely. */
+/**
+ * Team names differ between sites ("Rep of Ireland" / "Republic of Ireland"), so compare loosely — but never across sides:
+ * "Slavia Praha U19" contains "Slavia Praha" and is listed on the same day as the first team.
+ */
 export function sameTeam(a: string, b: string): boolean {
   const x = plain(a), y = plain(b);
   if (!x || !y) return false;
-  return x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x)));
+  if (x === y) return true;
+  return sameSide(a, b) && Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x));
+}
+
+/** Final score of home vs away among Zulubet rows kicking off between `from` and `to` (dates), home and away in that order. */
+export function pickZuluScore(
+  rows: ZuluRow[],
+  homeTeam: string,
+  awayTeam: string,
+  from: string,
+  to: string
+): { homeScore: number; awayScore: number } | null {
+  const hit = rows.find((r) => {
+    const kickDay = r.kickoffIso.slice(0, 10);
+    return !!r.score && kickDay >= from && kickDay <= to && sameTeam(r.homeTeam, homeTeam) && sameTeam(r.awayTeam, awayTeam);
+  });
+  return hit?.score ?? null;
 }
 
 /**
@@ -169,15 +189,8 @@ export async function findZulubetScore(
   const day = (offset: number) => new Date(Date.parse(date) + offset * 864e5).toISOString().slice(0, 10);
   for (const d of [date, day(1), day(-1)]) {
     const rows = await fetchZulubetDay(d).catch(() => []);
-    for (const r of rows) {
-      if (!r.score) continue;
-      const kickDay = r.kickoffIso.slice(0, 10);
-      if (kickDay < day(-1) || kickDay > day(1)) continue;
-      if (sameTeam(r.homeTeam, homeTeam) && sameTeam(r.awayTeam, awayTeam)) return r.score;
-      if (sameTeam(r.homeTeam, awayTeam) && sameTeam(r.awayTeam, homeTeam)) {
-        return { homeScore: r.score.awayScore, awayScore: r.score.homeScore };
-      }
-    }
+    const score = pickZuluScore(rows, homeTeam, awayTeam, day(-1), day(1));
+    if (score) return score;
   }
   return null;
 }

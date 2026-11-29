@@ -2,7 +2,7 @@
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingFtTips, updateFtTipResult, getAllFtTips } from '../src/lib/services/ftService';
-import { fetchScoreFromSportsDB, kickoffMsFrom } from '../src/lib/services/fstResultFetcher';
+import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
 
 async function main() {
@@ -23,6 +23,11 @@ async function main() {
   for (const tip of pending) {
     console.log(`─── FT Tip ${tip.date}: ${tip.homeTeam} vs ${tip.awayTeam} ───`);
     console.log(`    Pick: ${tip.pick} | Market: ${tip.market}`);
+
+    if (!matchCanBeOver(tip.date, kickoffMsFrom(tip.date, tip.kickoff))) {
+      console.log('  ⏳ Match not over yet — keeping PENDING\n');
+      continue;
+    }
 
     const score = await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, tip.date, kickoffMsFrom(tip.date, tip.kickoff));
 

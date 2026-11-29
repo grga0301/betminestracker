@@ -4,12 +4,12 @@ import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingExtTips, getScoredExtTips, updateExtTipResult, updateExtTipLegs } from '../src/lib/services/extTipService';
 import { evaluateExtMarket } from '../src/lib/services/extTipEvaluator';
 import { fetchZulubetScore } from '../src/lib/scraper/zulubet';
-import { fetchScoreFromSportsDB, kickoffMsFrom } from '../src/lib/services/fstResultFetcher';
+import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
+import { sameSide } from '../src/lib/services/teamSides';
 import { evaluateWithGemini } from '../src/lib/services/geminiEvaluator';
 import type { ExtLeg } from '../src/lib/scraper/tiporacle';
 
 const GIVE_UP_AFTER_DAYS = 7;
-const MATCH_DURATION_MS = 2.5 * 3600 * 1000; // don't query results before a match can have finished
 
 // Team names differ per site ("Atlético de Madrid" vs "Atletico Madrid"): drop accents and filler words.
 const teamKey = (n: string) =>
@@ -17,7 +17,7 @@ const teamKey = (n: string) =>
     .replace(/\b(de|fc|cf|club|afc|sc)\b/g, '').replace(/[^a-z0-9]/g, '');
 const sameTeam = (a: string, b: string) => {
   const x = teamKey(a), y = teamKey(b);
-  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))));
+  return !!x && !!y && sameSide(a, b) && (x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))));
 };
 
 type Settled = 'WIN' | 'LOSS';
@@ -36,7 +36,7 @@ async function settle(
 async function resolveLegs(legs: ExtLeg[]): Promise<ExtLeg[]> {
   const out: ExtLeg[] = [];
   for (const leg of legs) {
-    if (leg.status !== 'PENDING' || Date.parse(leg.kickoffIso) + MATCH_DURATION_MS > Date.now()) {
+    if (leg.status !== 'PENDING' || !matchCanBeOver(leg.kickoffIso.slice(0, 10), Date.parse(leg.kickoffIso))) {
       out.push(leg);
       continue;
     }
@@ -81,6 +81,12 @@ async function main() {
       await updateExtTipLegs(tip.id, status, legs);
       const done = legs.filter((l) => l.status !== 'PENDING').length;
       console.log(`  ${status === 'WIN' ? '🟢' : status === 'LOSS' ? '🔴' : '⏳'} ${status} (${done}/${legs.length} legs settled)\n`);
+      continue;
+    }
+
+    // Before the tipped match can be over there is nothing to look up (see matchCanBeOver).
+    if (!matchCanBeOver(tip.date, kickoffMsFrom(tip.date, tip.kickoff))) {
+      console.log('  ⏳ match not over yet — keeping PENDING\n');
       continue;
     }
 

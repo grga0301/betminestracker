@@ -16,6 +16,7 @@
     "scrape:ext": "tsx scripts/scrape-ext.ts",
     "resolve:ext": "tsx scripts/resolve-ext.ts",
     "test:names": "tsx scripts/test-team-matching.ts",
+    "test:results": "tsx scripts/test-result-matching.ts",
     "backfill:zulu": "tsx scripts/backfill-zulu.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
