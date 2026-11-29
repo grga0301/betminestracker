@@ -16,7 +16,7 @@ function evaluateLeg(leg: string, home: number, away: number): Result | null {
   // Half / team-specific markets cannot be settled from the full-time score alone.
   if (/half|1st|2nd|corner|card|\bfor\b|team (total|goals)/.test(m)) return null;
 
-  const ou = m.match(/^(over|under)\s*(\d+(?:\.\d+)?)(?:\s*goals?)?$/);
+  const ou = m.match(/^(over|under)\s*(\d+(?:\.\d+)?)(?:\s*(?:match\s+)?goals?)?$/);
   if (ou) return w(ou[1] === 'over' ? total > +ou[2] : total < +ou[2]);
 
   // "<team> to win to nil" (written as "home to win to nil" after team-name substitution)
@@ -81,6 +81,58 @@ function withSides(leg: string, homeTeam?: string, awayTeam?: string): string {
     if (a && !h) return 'away win';
   }
   return l;
+}
+
+export type OwnTextResult = Result | 'VOID' | null;
+
+/**
+ * Picks whose market label says something else than the bet: FreeSuperTips files "Sweden Double Chance (Win or Draw)" and
+ * "Australia Draw No Bet" under "Draw" and "Spain To Win To Nil" under "Home", and "<team> Over 1.5 Team Goals" reads like
+ * a match total. They are settled from the pick text only — never from the label, and never by asking an LLM.
+ * undefined = not such a pick (the normal rules apply); null = it is one, but the score cannot settle it (stays PENDING).
+ */
+export function evaluateOwnText(
+  pick: string,
+  home: number,
+  away: number,
+  homeTeam: string,
+  awayTeam: string,
+  market = ''
+): OwnTextResult | undefined {
+  const text = pick.replace(/\s+/g, ' ').trim();
+  // Who scored cannot be read from the score. FreeTips puts only the player in the pick and the bet in the market.
+  if (/\b(to score (anytime|at any time|first|last)|goal ?scorer)\b/i.test(`${market} | ${text}`)) return null;
+  if (!/double chance|draw no bet|to nil|team (total )?goals/i.test(text)) return undefined;
+
+  /** Goals of [the named team, its opponent]; null when the name does not point to exactly one side. */
+  const goals = (name: string): [number, number] | null => {
+    const isHome = /^home$/i.test(name) || teamsMatch(name, homeTeam);
+    const isAway = /^away$/i.test(name) || teamsMatch(name, awayTeam);
+    if (isHome === isAway) return null;
+    return isHome ? [home, away] : [away, home];
+  };
+  const w = (ok: boolean): Result => (ok ? 'WIN' : 'LOSS');
+  const settle = (pattern: RegExp, rule: (own: number, other: number, m: RegExpMatchArray) => OwnTextResult) => {
+    const m = text.match(pattern);
+    if (!m) return undefined;
+    const g = goals(m[1]);
+    return g ? rule(g[0], g[1], m) : null;
+  };
+
+  const rules = [
+    () => settle(/^(.+?) double chance(?: \(win or draw\))?$/i, (own, other) => w(own >= other)),
+    () => settle(/^(.+?) draw no bet$/i, (own, other) => (own === other ? 'VOID' : w(own > other))),
+    () => settle(/^(.+?) (?:to )?win to nil$/i, (own, other) => w(own > other && other === 0)),
+    () =>
+      settle(/^(.+?) (over|under) (\d+(?:\.\d+)?) team (?:total )?goals$/i, (own, _, m) =>
+        own === +m[3] ? null : w(m[2].toLowerCase() === 'over' ? own > +m[3] : own < +m[3])
+      ),
+  ];
+  for (const rule of rules) {
+    const result = rule();
+    if (result !== undefined) return result;
+  }
+  return null; // one of these bets in a wording (or combination) not covered above
 }
 
 /**

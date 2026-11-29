@@ -2,7 +2,7 @@
 // Handles complex combined markets like "Away Win & BTTS", "Home Win & Over 2.5", etc.
 
 import { evaluateSelection } from './resultEvaluator';
-import { evaluateExtMarket } from './extTipEvaluator';
+import { evaluateExtMarket, evaluateOwnText } from './extTipEvaluator';
 import { teamsMatch } from './fstResultFetcher';
 
 // Pinned model ids get retired (gemini-2.0-flash now returns 404), so default to the rolling alias.
@@ -246,7 +246,14 @@ export async function evaluateStrict(
   awayScore: number,
   line: number | null = null,
   pick?: string,
-): Promise<'WIN' | 'LOSS' | null> {
+): Promise<'WIN' | 'LOSS' | 'VOID' | null> {
+  // Double chance, draw no bet, win to nil, team goals, goalscorers: the label would settle a different bet (VOID here is
+  // a genuine push — a draw-no-bet draw).
+  if (pick) {
+    const own = evaluateOwnText(pick, homeScore, awayScore, homeTeam, awayTeam, market);
+    if (own !== undefined) return own;
+  }
+
   // The market is only a category label ("BTTS"); a combined pick such as "Bayern Munich and Both Teams To Score" has to be
   // settled as a whole. Settling it from the label alone turned a 2-2 into a WIN.
   if (pick && isCombinedPick(pick, homeTeam, awayTeam, market)) {
