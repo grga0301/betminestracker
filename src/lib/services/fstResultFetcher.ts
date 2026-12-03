@@ -297,7 +297,8 @@ export function espnRegulationScore(competitors: any[], final: MatchScore, shoot
       parseInt(l.displayValue, 10)
     );
     const played = shootout ? line.slice(0, -1) : line;
-    if (played.length < 2 || played.reduce((a, b) => a + b, 0) !== goals) return null;
+    // A negative period (seen for PSG - Arsenal: "0,2,-1,0") can still add up to the score while the halves are wrong.
+    if (played.length < 2 || played.some((n) => n < 0) || played.reduce((a, b) => a + b, 0) !== goals) return null;
     return played[0] + played[1];
   };
   const homeScore = after90('home', final.homeScore);

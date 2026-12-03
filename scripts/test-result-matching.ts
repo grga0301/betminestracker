@@ -85,6 +85,7 @@ eq('after 90: 3-3 that ended 4-5', espnRegulationScore(periods([1, 2, 0, 1], [2,
 eq('after 90: shootout column dropped', espnRegulationScore(periods([0, 0, 0, 1, 4], [0, 0, 1, 0, 3]), score(1, 1), true), score(0, 0));
 eq('after 90: periods do not add up', espnRegulationScore(periods([0, 0, 0, 0, 7], [0, 0, 0, 0, 6]), score(2, 2), true), null);
 eq('after 90: no periods', espnRegulationScore([], score(2, 1), false), null);
+eq('after 90: negative period', espnRegulationScore(periods([0, 2, -1, 0, 4], [1, 1, -1, 0, 3]), score(1, 1), true), null);
 
 const tsdb = (strStatus: string) => [{ strStatus, strHomeTeam: 'Bayer Leverkusen', strAwayTeam: 'RB Leipzig', intHomeScore: '4', intAwayScore: '5' }];
 eq('sportsdb AET score is not used', findInSportsDBEvents(tsdb('AET'), 'Bayer Leverkusen', 'RB Leipzig'), null);
