@@ -23,11 +23,13 @@ function evaluateLeg(leg: string, home: number, away: number): Result | null {
   const nil = m.match(/^(home|away) (?:to )?win to nil$/);
   if (nil) return w(nil[1] === 'home' ? home > away && away === 0 : away > home && home === 0);
 
-  // Whole/half-goal handicap on a team ("France -1"). A push (equal after handicap) can't be WIN/LOSS → null.
-  const hc = m.match(/^(home|away) ([+-]\d+(?:\.[05])?)$/);
+  // Whole/half-goal handicap on a team ("France -1"). Level after the handicap: in a plain/Asian handicap that is a push,
+  // which can't be WIN/LOSS → null; in a three-way "Handicap Result" bet ("Home -2 (3-way)") it is the handicap draw → LOSS.
+  const hc = m.match(/^(home|away) ([+-]\d+(?:\.[05])?)( \(3-way\))?$/);
   if (hc) {
     const adj = (hc[1] === 'home' ? home - away : away - home) + +hc[2];
-    return adj === 0 ? null : w(adj > 0);
+    if (adj === 0) return hc[3] ? 'LOSS' : null;
+    return w(adj > 0);
   }
 
   if (m === 'home win' || m === 'home' || m === '1') return w(home > away);
@@ -136,6 +138,14 @@ export function evaluateOwnText(
 }
 
 /**
+ * A handicap the local rules cannot settle (a push, or a line nobody could read) must stay PENDING: an LLM asked about
+ * "Alternative Handicap Result: Ajax" has no line to go by and would be guessing.
+ */
+export function isHandicapMarket(market: string): boolean {
+  return /handicap/i.test(market) || /^(home|away) [+-]\d+(?:\.\d+)?(?: \(3-way\))?$/i.test(market.trim());
+}
+
+/**
  * @param homeTeam/awayTeam optional — lets "Sweden Win & Over 2.5" resolve to away win + over 2.5.
  * Combined picks (legs joined by &, + or "and") win only when every leg wins.
  */
@@ -149,7 +159,8 @@ export function evaluateExtMarket(
   // FreeTips Daily Double tickets stored before its "To Win to Nil" market was mapped carry the label in front of the bet.
   // Only dropped when the bet itself says "win to nil", so a bare team name can never turn into a plain win.
   const bet = market.replace(/^\s*to win to nil\s*:\s*(?=.*\bwin to nil\s*$)/i, '');
-  const legs = bet.split(/\s*(?:&|\+|\band\b)\s*/i).filter(Boolean);
+  // A "+" directly before a digit is a handicap ("Home +1"), not a joiner: splitting there once read it as a plain win.
+  const legs = bet.split(/\s*(?:&|\+(?!\d)|\band\b)\s*/i).filter(Boolean);
   const results = legs.map((l) => evaluateLeg(withSides(l, homeTeam, awayTeam).replace(/\s+to win$/i, ' win'), home, away));
   if (results.length === 0 || results.some((r) => r === null)) return null;
   return results.every((r) => r === 'WIN') ? 'WIN' : 'LOSS';

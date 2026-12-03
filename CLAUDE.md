@@ -20,10 +20,10 @@ Vercel only serves the UI and read APIs. **All scraping/resolving runs in GitHub
 | FreeTips.com | `FtTip` | `scraper/freetips.ts` | falls back to `r.jina.ai` when GitHub IPs get 403 |
 | TipOracle (3 tips/day) | `ExtTip` `TIPORACLE` | `scraper/tiporacle.ts` | jina fallback on 403 |
 | FootyAccumulators Bet of the Day | `ExtTip` `FOOTYACCA` | `scraper/footyaccumulators.ts` | reads `__NEXT_DATA__` JSON; single tip, may be combined market |
-| FootyAccumulators BTTS / Over 2.5 trebles | `FOOTYACCA_BTTS`, `FOOTYACCA_OVER25` | same | 3-leg tickets, `legs` JSON column, odds ~4–5 |
+| FootyAccumulators BTTS / Over 2.5 trebles | `FOOTYACCA_BTTS`, `FOOTYACCA_OVER25` | same | multi-leg tickets (3–6 legs), `legs` JSON column, odds ~4–13. Their Vercel cache can serve a copy that is days old (`x-vercel-cache: STALE`; on 2026-12-03 it hid a tip already published): the scraper asks again after 8 s and 15 s. Some Thursdays have no treble at all |
 | FootballPark Bet of the Day | `ExtTip` `FOOTBALLPARK` | `scraper/footballpark.ts` | jina fallback when GitHub IPs refused |
 | BetMines Risk | `ExtTip` `BETMINES_RISK` | `scripts/scrape.ts` via `scrapeBetMinesDaily()` | The "Risk" card next to the "Double" on the same page: one Scrape.do fetch yields both (`extractSection`). Stored as a multi-leg ticket (3 legs, odds ~4); legs resolved by the ext resolver, BetMines wording mapped in `toExtMarket` (handicaps stay PENDING). Only stored if the first match hasn't started. BetMines keeps no history of Double/Risk (`/football-predictions-yesterday` is a different, general page). Telegram alert at 5 losses in a row (`TELEGRAM_STREAK['betmines-risk']`). Tracked from 2026-10-26. |
-| FreeTips.com Daily Double | `ExtTip` `FREETIPS_DOUBLE` | `scraper/freetipsdouble.ts` | 2-leg ticket per day (odds ~3.5); direct fetch 403 on GitHub → r.jina.ai HTML; FreeTips wording mapped to evaluator vocabulary in `mapDoubleMarket`; stored only if the first match hasn't started; kickoff times are UK time read as UTC. Telegram alert at 5 losses in a row (`TELEGRAM_STREAK['ft-double']`). Tracked from 2026-10-26. |
+| FreeTips.com Daily Double | `ExtTip` `FREETIPS_DOUBLE` | `scraper/freetipsdouble.ts` | 2-leg ticket per day (odds ~3.5); direct fetch 403 on GitHub → r.jina.ai HTML; FreeTips wording mapped to evaluator vocabulary in `mapDoubleMarket`; stored only if the first match hasn't started; kickoff times are UK time read as UTC. A handicap card may print no line ("Ajax (8/13)"): it is read from the linked preview's "Best Bet" rows (same team, price within 15 %; r.jina.ai gets **American odds** there). "Handicap Result" bets are stored as "Home -2 (3-way)": level after the handicap = LOSS; without "(3-way)" it is a push and stays PENDING. Handicaps never go to Gemini. Telegram alert at 5 losses in a row (`TELEGRAM_STREAK['ft-double']`). Tracked from 2026-10-26. |
 | FootballSuper Tip of the Day | `ExtTip` `FOOTBALLSUPER` | `scraper/footballsuper.ts` | one pick/day with odds (~1.8), server-rendered HTML, direct fetch works; page has no date so it is stored under the fetch day, only if kickoff hasn't passed and the match wasn't stored in the last 2 days (`dropRecentRepeats`). Tracked from 2026-10-25, no history; no Telegram alert configured. |
 | Zulubet (picks @1.70–2.20) | `ExtTip` `ZULUBET` | `scraper/zulubet.ts` | bulk 1X2 site → rule picks top-3/day; history pages `tips-DD-MM-YYYY.html` |
 
@@ -62,6 +62,8 @@ Cascade in `fetchScoreFromSportsDB` (`fstResultFetcher.ts`): TheSportsDB → Zul
 - **Manual result:** BetMines selections via the `Fix Result (manual)` workflow (`scripts/fix-result.ts`); anything else needs a small one-off script (see git history `apply-manual-results`).
 
 ## GitHub Actions (all in `.github/workflows/`)
+**GitHub runs the schedules only 2–3 times a day, hours late** (seen 2026-11-30 – 12-03), whatever the cron says. Since 2026-12-03 **Vercel Cron** (`vercel.json`, 06/08/10/12/15/18 UTC, Hobby plan: each fires once a day, anywhere within its hour) calls `/api/cron/<hour>`, which starts `daily-ext-tips.yml` through `GITHUB_PAT` unless a run began in the last 30 min. `CRON_SECRET` is honoured if set in Vercel. Only the ext-tips workflow is triggered this way.
+
 Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 30 min 09–23 UTC and hourly overnight, staggered by minute, with `concurrency` so runs never overlap (before, twice a day made results wait up to 12 h). Scrape workflows: `daily-scrape-fst/-ft` twice a day, `daily-scrape` (BetMines) at 01:17/02:47/05:23/08:41 UTC, `daily-ext-tips` also scrapes. `keepalive.yml` makes a monthly empty commit so GitHub doesn't disable the schedules. `backfill-zulu` is a manual one-off (idempotent).
 
 **Gotchas that already bit us**
@@ -95,6 +97,7 @@ npx tsc --noEmit -p .            # typecheck (must be exit 0 before pushing)
 npx next build                   # production build (delete .next first if stale type errors appear)
 npm run test:results             # which finished match may settle a tip (run after touching any result matcher)
 npm run test:picks               # how a stored pick is judged from a score (run after touching an evaluator)
+npm run test:scrapers            # FreeTips handicap legs + settlement, FootyAccumulators stale-cache retry
 npm run scrape:ext / resolve:ext # need DATABASE_URL (Actions only in practice)
 npx tsx scripts/backtest-zulu.ts [days]   # read-only backtest of the Zulubet rule; be gentle with the site
 gh workflow run daily-ext-tips.yml        # trigger on GitHub

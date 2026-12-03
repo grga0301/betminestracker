@@ -2,7 +2,7 @@
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingExtTips, getScoredExtTips, updateExtTipResult, updateExtTipLegs } from '../src/lib/services/extTipService';
-import { evaluateExtMarket } from '../src/lib/services/extTipEvaluator';
+import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { fetchZulubetScore } from '../src/lib/scraper/zulubet';
 import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
 import { sameSide } from '../src/lib/services/teamSides';
@@ -28,7 +28,7 @@ async function settle(
 ): Promise<Settled | null> {
   const local = evaluateExtMarket(market, hs, as, homeTeam, awayTeam);
   if (local) return local;
-  if (!process.env.GEMINI_API_KEY) return null;
+  if (isHandicapMarket(market) || !process.env.GEMINI_API_KEY) return null;
   const g = await evaluateWithGemini(market, market, homeTeam, awayTeam, hs, as);
   return g === 'VOID' ? null : g; // Gemini answers VOID on API errors too — don't trust it to settle
 }

@@ -109,10 +109,36 @@ export function parseFootyAccumulators(html: string, cat: FaCategory = FA_CATEGO
   return [{ ...base, market: label, pick: label, legs }];
 }
 
-export async function scrapeFootyAccumulatorsCategory(cat: FaCategory): Promise<ExtScrapedTip[]> {
-  const res = await fetch(`${BASE}/${cat.path}`, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' } });
-  if (!res.ok) throw new Error(`footyaccumulators ${cat.path} HTTP ${res.status}`);
-  return parseFootyAccumulators(await res.text(), cat);
+const RETRY_DELAYS_MS = [8_000, 15_000];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The site is served from Vercel's cache: an edge that has not been asked for a while answers with an old copy (seen: a
+ * week old, `x-vercel-cache: STALE`) and only then refreshes it. So a stale copy, or one without an upcoming tip, is
+ * asked for again after a moment. If every answer stays stale, the best tip seen is used (it still has to be upcoming).
+ */
+export async function scrapeFootyAccumulatorsCategory(cat: FaCategory, delaysMs = RETRY_DELAYS_MS): Promise<ExtScrapedTip[]> {
+  let best: ExtScrapedTip[] = [];
+  for (let attempt = 0; ; attempt++) {
+    let stale = false;
+    try {
+      const res = await fetch(`${BASE}/${cat.path}`, {
+        headers: { 'User-Agent': UA, 'Accept-Language': 'en' },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error(`footyaccumulators ${cat.path} HTTP ${res.status}`);
+      stale = res.headers.get('x-vercel-cache')?.toUpperCase() === 'STALE';
+      const tips = parseFootyAccumulators(await res.text(), cat);
+      if (tips.length > 0) best = tips;
+      if (tips.length > 0 && !stale) return tips;
+    } catch (err) {
+      if (attempt >= delaysMs.length && best.length === 0) throw err;
+      console.log(`  [FA ${cat.path}] ${err instanceof Error ? err.message : err}`);
+    }
+    if (attempt >= delaysMs.length) return best;
+    console.log(`  [FA ${cat.path}] ${stale ? 'stale cached copy' : 'nothing usable'} — asking again in ${delaysMs[attempt] / 1000}s`);
+    await sleep(delaysMs[attempt]);
+  }
 }
 
 /** Kept for the single "Bet of the Day" callers. */
