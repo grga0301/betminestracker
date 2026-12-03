@@ -1,7 +1,9 @@
 // scripts/resolve-ext.ts — npm run resolve:ext
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
-import { getPendingExtTips, getScoredExtTips, updateExtTipResult, updateExtTipLegs } from '../src/lib/services/extTipService';
+import {
+  getLostTicketsWithOpenLegs, getPendingExtTips, getScoredExtTips, updateExtTipResult, updateExtTipLegs,
+} from '../src/lib/services/extTipService';
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { fetchZulubetScore } from '../src/lib/scraper/zulubet';
 import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
@@ -24,16 +26,16 @@ type Settled = 'WIN' | 'LOSS';
 
 /** Settles one market from a final score: local rules first, Gemini only for unknown markets. */
 async function settle(
-  market: string, homeTeam: string, awayTeam: string, hs: number, as: number
+  market: string, homeTeam: string, awayTeam: string, hs: number, as: number, freeOnly = false
 ): Promise<Settled | null> {
   const local = evaluateExtMarket(market, hs, as, homeTeam, awayTeam);
   if (local) return local;
-  if (isHandicapMarket(market) || !process.env.GEMINI_API_KEY) return null;
+  if (freeOnly || isHandicapMarket(market) || !process.env.GEMINI_API_KEY) return null;
   const g = await evaluateWithGemini(market, market, homeTeam, awayTeam, hs, as);
   return g === 'VOID' ? null : g; // Gemini answers VOID on API errors too — don't trust it to settle
 }
 
-async function resolveLegs(legs: ExtLeg[]): Promise<ExtLeg[]> {
+async function resolveLegs(legs: ExtLeg[], freeOnly = false): Promise<ExtLeg[]> {
   const out: ExtLeg[] = [];
   for (const leg of legs) {
     if (leg.status !== 'PENDING' || !matchCanBeOver(leg.kickoffIso.slice(0, 10), Date.parse(leg.kickoffIso))) {
@@ -41,13 +43,15 @@ async function resolveLegs(legs: ExtLeg[]): Promise<ExtLeg[]> {
       continue;
     }
     console.log(`    leg: ${leg.homeTeam} vs ${leg.awayTeam} | ${leg.market}`);
-    const score = await fetchScoreFromSportsDB(leg.homeTeam, leg.awayTeam, leg.kickoffIso.slice(0, 10), Date.parse(leg.kickoffIso));
+    const score = await fetchScoreFromSportsDB(
+      leg.homeTeam, leg.awayTeam, leg.kickoffIso.slice(0, 10), Date.parse(leg.kickoffIso), { freeOnly }
+    );
     if (!score) {
       console.log('      ⏳ no final score yet');
       out.push(leg);
       continue;
     }
-    const status = await settle(leg.market, leg.homeTeam, leg.awayTeam, score.homeScore, score.awayScore);
+    const status = await settle(leg.market, leg.homeTeam, leg.awayTeam, score.homeScore, score.awayScore, freeOnly);
     if (!status) {
       console.log(`      ⏳ could not settle "${leg.market}"`);
       out.push(leg);
@@ -110,6 +114,23 @@ async function main() {
     }
     await updateExtTipResult(tip.id, status, score.homeScore, score.awayScore);
     console.log(`  ${status === 'WIN' ? '🟢' : '🔴'} ${score.homeScore}-${score.awayScore} → ${status}\n`);
+  }
+
+  await fillLostTickets(cutoff);
+}
+
+/**
+ * A ticket is lost with its first losing match; its other matches still get their result, so the ticket can be read in
+ * full. Cosmetic, therefore only free sources; the ticket stays LOSS.
+ */
+async function fillLostTickets(cutoff: string) {
+  for (const tip of await getLostTicketsWithOpenLegs(cutoff)) {
+    const before = JSON.parse(tip.legs!) as ExtLeg[];
+    const over = before.some((l) => l.status === 'PENDING' && matchCanBeOver(l.kickoffIso.slice(0, 10), Date.parse(l.kickoffIso)));
+    if (!over) continue;
+    console.log(`─── ${tip.source} ${tip.date} (lost, matches without a result)`);
+    const legs = await resolveLegs(before, true);
+    if (legs.some((l, i) => l.status !== before[i].status)) await updateExtTipLegs(tip.id, 'LOSS', legs);
   }
 }
 

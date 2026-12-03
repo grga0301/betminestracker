@@ -3,7 +3,7 @@
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingFstTips, updateFstTipResult, getAllFstTips } from '../src/lib/services/fstService';
-import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver, teamsMatch } from '../src/lib/services/fstResultFetcher';
+import { checkAgainstExtraTime, fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver, teamsMatch } from '../src/lib/services/fstResultFetcher';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
 
@@ -60,8 +60,9 @@ async function main() {
     // FST publishes the pick the day before, so the stored date can be a day earlier than the match.
     const nextDay = new Date(Date.parse(tip.date) + 864e5).toISOString().slice(0, 10);
     score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, nextDay, kickoffMsFrom(nextDay, tip.kickoff));
+    const fromCascade = !!score;
     if (score) {
-      console.log(`  ✓ TheSportsDB: ${score.homeScore}-${score.awayScore}`);
+      console.log(`  ✓ Found: ${score.homeScore}-${score.awayScore}`);
     } else {
       // 2. Fallback: betmines daily page
       console.log('  🔍 Trying betmines daily page...');
@@ -87,6 +88,9 @@ async function main() {
         console.log(`  ✓ Betmines football-results: ${score.homeScore}-${score.awayScore}`);
       }
     }
+
+    // The BetMines pages do not say how long a match lasted; bets settle at 90 minutes.
+    if (score && !fromCascade) score = await checkAgainstExtraTime(score, tip.homeTeam, tip.awayTeam, tip.date);
 
     if (!score) {
       console.log('  ⏳ Result not found — keeping PENDING\n');

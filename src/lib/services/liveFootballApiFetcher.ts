@@ -36,13 +36,17 @@ async function fetchDay(date: string): Promise<Row[] | null> {
       if (json.credits_remaining < MIN_CREDITS) blocked = true; // keep the last credits for manual use
     }
     const num = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
-    const rows: Row[] = (json.data?.matches ?? []).map((m: any) => [
-      String(m.home?.name ?? ''),
-      String(m.away?.name ?? ''),
-      num(m.home?.score),
-      num(m.away?.score),
-      String(m.status?.status ?? ''),
-    ]);
+    // The day list has no 90-minute field. A shootout score shows the match went further, so its score is not used.
+    const rows: Row[] = (json.data?.matches ?? []).map((m: any) => {
+      const shootout = num(m.penalty?.home) !== null;
+      return [
+        String(m.home?.name ?? ''),
+        String(m.away?.name ?? ''),
+        shootout ? null : num(m.home?.score),
+        shootout ? null : num(m.away?.score),
+        String(m.status?.status ?? ''),
+      ];
+    });
     if (rows.length === 0) return null;
     try {
       const matches = JSON.stringify(rows);

@@ -75,6 +75,9 @@ function scoresIn(text: string, home: string, away: string): Score[] {
   return found;
 }
 
+// A report that talks about extra time usually states the score after it; bets settle at 90 minutes.
+const EXTRA_TIME = /\b(?:aet\b|a\.e\.t\b|(?:after|in) extra[- ]time|extra[- ]time (?:win|goal|winner|victory)|(?:on|after) penalties|penalty shoot-?out)/i;
+
 // Set after the first 401/402 (key rejected or balance used up): no further search calls in this process.
 let searchDisabled = false;
 
@@ -131,8 +134,8 @@ async function llmVote(snips: Snippet[], home: string, away: string, date: strin
 
   const listing = usable.map((s, i) => `[${i + 1}] (${s.domain}) ${s.text.replace(/\s+/g, ' ').slice(0, 700)}`).join('\n');
   const prompt =
-    `Below are web search snippets. Using ONLY these snippets, find the final score (full time, including extra time, ` +
-    `excluding penalty shootouts) of the football match ${home} (HOME) vs ${away} (AWAY), played on ${date}.\n` +
+    `Below are web search snippets. Using ONLY these snippets, find the score after 90 minutes (excluding extra time ` +
+    `and penalty shootouts) of the football match ${home} (HOME) vs ${away} (AWAY), played on ${date}.\n` +
     `Ignore snippets about other dates or other opponents. Reply with JSON only: ` +
     `{"home": <home goals>, "away": <away goals>, "snippets": [<numbers of snippets that state this score>]} ` +
     `or {"unknown": true} if the snippets do not clearly state it.\n\n${listing}`;
@@ -182,6 +185,10 @@ export async function fetchScoreViaSearch(home: string, away: string, date: stri
   if (snips.length === 0) return null;
   const [y, mo, d] = date.split('-').map(Number);
   const target = dayNumber(y, mo, d);
+  if (snips.some((s) => dateOk(s.text, target) && EXTRA_TIME.test(s.text))) {
+    console.log('  [Search] reports mention extra time — the 90-minute score cannot be taken from them');
+    return null;
+  }
 
   let via = 'jina-regex';
   let vote = regexVote(snips, home, away, target);

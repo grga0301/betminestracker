@@ -9,6 +9,7 @@
 
 import { parse, type HTMLElement } from 'node-html-parser';
 import type { ExtLeg, ExtScrapedTip } from './tiporacle';
+import { zagrebTime } from './footyaccumulators';
 
 const URL = 'https://www.freetips.com/betting/daily-double-tips/';
 const UA =
@@ -150,6 +151,17 @@ export function parsePreviewHandicap(html: string, team: string, cardOdd: number
   return lines.size === 1 ? [...lines][0] : null;
 }
 
+/** The UTC instant (ms) of a UK clock time, GMT or BST — the card prints UK time. */
+export function ukTimeToUtc(year: number, month: number, day: number, hour: number, minute: number): number {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(wall);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const shownInUk = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));
+  return wall - (shownInUk - wall);
+}
+
 /** @param previewLines handicap lines read from match previews, keyed by preview URL (see legsMissingHandicap). */
 export function parseFreeTipsDouble(html: string, now = Date.now(), previewLines = new Map<string, string>()): ExtScrapedTip[] {
   const root = parse(html);
@@ -162,8 +174,7 @@ export function parseFreeTipsDouble(html: string, now = Date.now(), previewLines
 
     let hour = parseInt(bet[4], 10) % 12;
     if (/pm/i.test(bet[6])) hour += 12;
-    // The site shows UK time; reading it as UTC is at most 1 h late, which only makes "match is over" estimates safer.
-    const kickoffIso = new Date(Date.UTC(+bet[1], +bet[2] - 1, +bet[3], hour, +bet[5])).toISOString();
+    const kickoffIso = new Date(ukTimeToUtc(+bet[1], +bet[2], +bet[3], hour, +bet[5])).toISOString();
     legs.push({
       homeTeam: names[0],
       awayTeam: names[1],
@@ -195,7 +206,7 @@ export function parseFreeTipsDouble(html: string, now = Date.now(), previewLines
     homeTeam: first.homeTeam,
     awayTeam: first.awayTeam,
     league: '',
-    kickoff: first.kickoffIso.slice(11, 16),
+    kickoff: zagrebTime(first.kickoffIso),
     odd,
     confidence: null,
     sourceUrl: URL,

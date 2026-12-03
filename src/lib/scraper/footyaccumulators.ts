@@ -53,7 +53,8 @@ function findTips(node: unknown, title: RegExp, out: TipperTip[] = []): TipperTi
   return out;
 }
 
-function zagrebTime(iso: string): string {
+/** "HH:MM" in our time, as the dashboard shows it. */
+export function zagrebTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zagreb' });
 }
 

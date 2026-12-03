@@ -7,10 +7,12 @@
 // it still contained unfinished matches; at most MAX_CALLS_PER_RUN API calls per process.
 
 import { prisma } from '../db/prisma';
-import { teamsMatch, noteNameMiss } from './fstResultFetcher';
+import { teamsMatch, noteNameMiss, sofaRegulationGoals } from './fstResultFetcher';
 
 const REFRESH_MINUTES = 90;
 const MAX_CALLS_PER_RUN = 3;
+// Cache key prefix: rows cached before 90-minute scores were stored (they included extra time) are not read again.
+const cacheKey = (date: string) => `90:${date}`;
 let callsThisRun = 0;
 let blocked = false; // set after a 429/401 so the rest of the run does not keep trying
 
@@ -34,16 +36,16 @@ async function fetchDay(date: string): Promise<Row[] | null> {
     const rows: Row[] = (json.events ?? []).map((e: any) => [
       String(e.homeTeam?.name ?? ''),
       String(e.awayTeam?.name ?? ''),
-      e.homeScore?.current ?? null,
-      e.awayScore?.current ?? null,
+      sofaRegulationGoals(e.homeScore, e.status?.code), // after 90 minutes; null when the feed cannot tell
+      sofaRegulationGoals(e.awayScore, e.status?.code),
       String(e.status?.type ?? ''),
     ]);
     if (rows.length === 0) return null;
     try {
       const matches = JSON.stringify(rows);
       await prisma.scheduleCache.upsert({
-        where: { date },
-        create: { date, matches },
+        where: { date: cacheKey(date) },
+        create: { date: cacheKey(date), matches },
         update: { matches, fetchedAt: new Date() },
       });
     } catch (e) {
@@ -59,7 +61,7 @@ async function fetchDay(date: string): Promise<Row[] | null> {
 async function daySchedule(date: string): Promise<Row[] | null> {
   let cached: { rows: Row[]; fetchedAt: Date } | null = null;
   try {
-    const c = await prisma.scheduleCache.findUnique({ where: { date } });
+    const c = await prisma.scheduleCache.findUnique({ where: { date: cacheKey(date) } });
     if (c) cached = { rows: JSON.parse(c.matches) as Row[], fetchedAt: c.fetchedAt };
   } catch {
     // table missing (migration not applied yet) — fall through to a live call

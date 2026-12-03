@@ -1,6 +1,8 @@
 // npm run test:results — which finished match may settle a tip (no network, no database). Every negative case here once
 // produced a wrong result: a UEFA Youth League score, a women's match with home and away swapped, a tip settled before kickoff.
-import { findInEspnEvents, matchCanBeOver, teamsMatch } from '../src/lib/services/fstResultFetcher';
+import {
+  espnRegulationScore, findInEspnEvents, findInSportsDBEvents, matchCanBeOver, sofaRegulationGoals, teamsMatch,
+} from '../src/lib/services/fstResultFetcher';
 import { pickZuluScore, sameTeam, type ZuluRow } from '../src/lib/scraper/zulubet';
 import { sideKey } from '../src/lib/services/teamSides';
 
@@ -70,6 +72,29 @@ const uwcl = event(19483, 'Real Madrid', 'Internazionale', 3, 1);
 eq("espn women's tip", findInEspnEvents([uwcl], 'Real Madrid W', 'Inter Milano W'), score(3, 1));
 eq("espn men's tip, women's match", findInEspnEvents([uwcl], 'Real Madrid', 'Inter'), null);
 eq("espn women's tip, men's match", findInEspnEvents([mensDone], 'Manchester United W', 'Aston Villa W'), null);
+
+// Bets settle on the score after 90 minutes
+const aet = { ...event(700, 'Alcoyano', 'Mallorca', 1, 3, 'STATUS_FINAL_AET'), id: '401928505' };
+eq('espn extra time is marked', findInEspnEvents([aet], 'Alcoyano', 'Mallorca'), { ...score(1, 3), extraTime: { eventId: '401928505', shootout: false } });
+eq('espn shootout is marked', findInEspnEvents([event(700, 'Rayo Majadahonda', 'Mallorca', 1, 1, 'STATUS_FINAL_PEN')], 'Rayo Majadahonda', 'Mallorca'),
+  { ...score(1, 1), extraTime: { eventId: '', shootout: true } });
+const periods = (home: number[], away: number[]) =>
+  [['home', home], ['away', away]].map(([homeAway, line]) => ({ homeAway, linescores: (line as number[]).map((v) => ({ displayValue: String(v) })) }));
+eq('after 90: two late goals', espnRegulationScore(periods([1, 0, 0, 0], [1, 0, 0, 2]), score(1, 3), false), score(1, 1));
+eq('after 90: 3-3 that ended 4-5', espnRegulationScore(periods([1, 2, 0, 1], [2, 1, 1, 1]), score(4, 5), false), score(3, 3));
+eq('after 90: shootout column dropped', espnRegulationScore(periods([0, 0, 0, 1, 4], [0, 0, 1, 0, 3]), score(1, 1), true), score(0, 0));
+eq('after 90: periods do not add up', espnRegulationScore(periods([0, 0, 0, 0, 7], [0, 0, 0, 0, 6]), score(2, 2), true), null);
+eq('after 90: no periods', espnRegulationScore([], score(2, 1), false), null);
+
+const tsdb = (strStatus: string) => [{ strStatus, strHomeTeam: 'Bayer Leverkusen', strAwayTeam: 'RB Leipzig', intHomeScore: '4', intAwayScore: '5' }];
+eq('sportsdb AET score is not used', findInSportsDBEvents(tsdb('AET'), 'Bayer Leverkusen', 'RB Leipzig'), null);
+eq('sportsdb PEN score is not used', findInSportsDBEvents(tsdb('PEN'), 'Bayer Leverkusen', 'RB Leipzig'), null);
+eq('sportsdb full time', findInSportsDBEvents(tsdb('FT'), 'Bayer Leverkusen', 'RB Leipzig'), score(4, 5));
+
+eq('sofa normaltime wins', sofaRegulationGoals({ current: 5, normaltime: 3, overtime: 1, penalties: 1 }, 120), 3);
+eq('sofa regular match', sofaRegulationGoals({ current: 2 }, 100), 2);
+eq('sofa extra time without normaltime', sofaRegulationGoals({ current: 4 }, 110), null);
+eq('sofa overtime field without normaltime', sofaRegulationGoals({ current: 4, overtime: 1 }), null);
 
 // Nothing is looked up before the match can be over
 const now = Date.parse('2026-11-08T16:07:00Z');

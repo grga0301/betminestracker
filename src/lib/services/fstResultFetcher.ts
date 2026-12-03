@@ -152,14 +152,27 @@ export function noteNameMiss(tipHome: string, tipAway: string, srcHome: string, 
   console.log(line);
 }
 
+// Bets settle on the score after 90 minutes. TheSportsDB's score of an "AET"/"PEN" match includes extra time, so
+// those statuses are deliberately not accepted here.
 function isFinished(strStatus: string): boolean {
   const s = (strStatus ?? '').toLowerCase();
-  return s === 'match finished' || s === 'ft' || s === 'aet' || s === 'pen';
+  return s === 'match finished' || s === 'ft';
 }
 
 interface MatchScore {
   homeScore: number;
   awayScore: number;
+}
+
+/**
+ * Goals after 90 minutes from a SofaScore-shaped score ({ current, normaltime, overtime, penalties … }). `current`
+ * includes extra time, so without `normaltime` it counts only for a match that did not go further.
+ */
+export function sofaRegulationGoals(score: any, statusCode?: number): number | null {
+  if (typeof score?.normaltime === 'number') return score.normaltime;
+  const wentFurther =
+    statusCode === 110 || statusCode === 120 || score?.overtime != null || score?.extra1 != null || score?.penalties != null;
+  return !wentFurther && typeof score?.current === 'number' ? score.current : null;
 }
 
 async function fetchJson(url: string, timeoutMs = 10_000, extraHeaders: Record<string, string> = {}): Promise<any> {
@@ -186,7 +199,7 @@ async function fetchJson(url: string, timeoutMs = 10_000, extraHeaders: Record<s
 
 // ── TheSportsDB ───────────────────────────────────────────────────────────────
 
-function findInSportsDBEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): MatchScore | null {
+export function findInSportsDBEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): MatchScore | null {
   for (const ev of events) {
     if (!isFinished(ev.strStatus ?? '')) continue;
     const evHome = ev.strHomeTeam ?? '';
@@ -265,7 +278,34 @@ const ESPN_WOMEN_LEAGUES = new Set(
     '20865 20955 20956 21191 21211 22060 22946 23088 23286 23390 23523 23537 23541 23633 24079 24081 24405 24458').split(' ')
 );
 
-export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): MatchScore | null {
+export interface EspnMatch extends MatchScore {
+  /** Set when the match went beyond 90 minutes: the score above then includes extra time and must not settle anything. */
+  extraTime?: { eventId: string; shootout: boolean };
+}
+
+// Every other finished status (STATUS_FINAL_AET, STATUS_FINAL_PEN, STATUS_FINAL_OT …) means more than 90 minutes.
+const ESPN_REGULATION_STATUSES = new Set(['STATUS_FULL_TIME', 'STATUS_FINAL']);
+
+/**
+ * The score after 90 minutes of a match that went further, from the per-period line of ESPN's match summary (1st half,
+ * 2nd half, extra time …, shootout). null when the periods do not add up to the match score — seen in minor cups, where
+ * ESPN lists empty halves next to a 2-2.
+ */
+export function espnRegulationScore(competitors: any[], final: MatchScore, shootout: boolean): MatchScore | null {
+  const after90 = (homeAway: 'home' | 'away', goals: number): number | null => {
+    const line: number[] = (competitors.find((c) => c.homeAway === homeAway)?.linescores ?? []).map((l: any) =>
+      parseInt(l.displayValue, 10)
+    );
+    const played = shootout ? line.slice(0, -1) : line;
+    if (played.length < 2 || played.reduce((a, b) => a + b, 0) !== goals) return null;
+    return played[0] + played[1];
+  };
+  const homeScore = after90('home', final.homeScore);
+  const awayScore = after90('away', final.awayScore);
+  return homeScore === null || awayScore === null ? null : { homeScore, awayScore };
+}
+
+export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): EspnMatch | null {
   for (const event of events) {
     const competition = event.competitions?.[0];
     if (!competition) continue;
@@ -290,12 +330,13 @@ export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: stri
     const hs = parseInt(home.score ?? '', 10);
     const as_ = parseInt(away.score ?? '', 10);
     if (isNaN(hs) || isNaN(as_)) continue;
-    return { homeScore: hs, awayScore: as_ };
+    if (ESPN_REGULATION_STATUSES.has(statusName)) return { homeScore: hs, awayScore: as_ };
+    return { homeScore: hs, awayScore: as_, extraTime: { eventId: String(event.id ?? ''), shootout: statusName.includes('PEN') } };
   }
   return null;
 }
 
-async function fetchFromESPNLeagues(homeTeam: string, awayTeam: string, date: string, leagues: string[]): Promise<MatchScore | null> {
+async function fetchFromESPNLeagues(homeTeam: string, awayTeam: string, date: string, leagues: string[]): Promise<EspnMatch | null> {
   const d = date.replace(/-/g, '');
   const results = await Promise.allSettled(
     leagues.map((league) =>
@@ -353,25 +394,61 @@ async function fetchFromSportApi7(homeTeam: string, awayTeam: string, date: stri
     if (statusCode !== 100 && statusCode !== 110 && statusCode !== 120) continue;
     if (!pairing) continue;
 
-    const hs = event.homeScore?.current ?? event.homeScore?.normaltime;
-    const as_ = event.awayScore?.current ?? event.awayScore?.normaltime;
-    if (hs === undefined || hs === null || as_ === undefined || as_ === null) continue;
+    const hs = sofaRegulationGoals(event.homeScore, statusCode);
+    const as_ = sofaRegulationGoals(event.awayScore, statusCode);
+    if (hs === null || as_ === null) continue;
 
     return { homeScore: hs, awayScore: as_ };
   }
   return null;
 }
 
+// ── ESPN lookup with the 90-minute rule ──────────────────────────────────────
+
+/** ESPN saw the match go beyond 90 minutes but its periods cannot be read. */
+const UNREADABLE = 'unreadable';
+
+const shiftDay = (date: string, n: number) => new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10);
+
+async function espnAfter90(hit: EspnMatch): Promise<MatchScore | typeof UNREADABLE> {
+  const { extraTime, ...final } = hit;
+  if (!extraTime) return final;
+  const json = await fetchJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=${extraTime.eventId}`);
+  const regulation = espnRegulationScore(json?.header?.competitions?.[0]?.competitors ?? [], final, extraTime.shootout);
+  console.log(
+    `  [ESPN] went beyond 90 minutes (ended ${final.homeScore}-${final.awayScore}) — after 90: ` +
+      (regulation ? `${regulation.homeScore}-${regulation.awayScore}` : 'not readable')
+  );
+  return regulation ?? UNREADABLE;
+}
+
+async function fetchFromESPN(homeTeam: string, awayTeam: string, date: string): Promise<MatchScore | typeof UNREADABLE | null> {
+  const found =
+    (await fetchFromESPNLeagues(homeTeam, awayTeam, date, ESPN_LEAGUES)) ??
+    // Some sources date a tip one day after the match was played (scraped late) — look at the day before too.
+    (await fetchFromESPNLeagues(homeTeam, awayTeam, shiftDay(date, -1), ['all']));
+  return found ? espnAfter90(found) : null;
+}
+
+/**
+ * For score sources that do not say how long a match lasted (the BetMines pages): if ESPN saw the match go beyond 90
+ * minutes, ESPN's 90-minute score replaces theirs — null (keep pending) when ESPN cannot tell it.
+ */
+export async function checkAgainstExtraTime(
+  score: MatchScore, homeTeam: string, awayTeam: string, date: string
+): Promise<MatchScore | null> {
+  for (const day of [date, shiftDay(date, 1), shiftDay(date, -1)]) {
+    const found = await fetchFromESPNLeagues(homeTeam, awayTeam, day, ['all']);
+    if (!found) continue;
+    if (!found.extraTime) return score;
+    const regulation = await espnAfter90(found);
+    return regulation === UNREADABLE ? null : regulation;
+  }
+  return score;
+}
+
 // ── API-Football (api-sports.io) ──────────────────────────────────────────────
 // 100 free requests/day — use as fallback only
-
-async function fetchFromESPN(homeTeam: string, awayTeam: string, date: string): Promise<MatchScore | null> {
-  const found = await fetchFromESPNLeagues(homeTeam, awayTeam, date, ESPN_LEAGUES);
-  if (found) return found;
-  // Some sources date a tip one day after the match was played (scraped late) — look at the day before too.
-  const prev = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
-  return fetchFromESPNLeagues(homeTeam, awayTeam, prev, ['all']);
-}
 
 async function fetchFromApiFootball(homeTeam: string, awayTeam: string, date: string): Promise<MatchScore | null> {
   const apiKey = process.env.API_FOOTBALL_KEY;
@@ -389,8 +466,10 @@ async function fetchFromApiFootball(homeTeam: string, awayTeam: string, date: st
     const evAway: string = item.teams?.away?.name ?? '';
     if (!teamsMatch(evHome, homeTeam) || !teamsMatch(evAway, awayTeam)) continue;
 
-    const hs = item.goals?.home ?? item.score?.fulltime?.home;
-    const as_ = item.goals?.away ?? item.score?.fulltime?.away;
+    // `goals` includes extra time; `score.fulltime` is the score after 90 minutes.
+    const regular = item.fixture?.status?.short === 'FT';
+    const hs = item.score?.fulltime?.home ?? (regular ? item.goals?.home : null);
+    const as_ = item.score?.fulltime?.away ?? (regular ? item.goals?.away : null);
     if (hs === null || hs === undefined || as_ === null || as_ === undefined) continue;
 
     return { homeScore: hs, awayScore: as_ };
@@ -422,9 +501,9 @@ async function fetchFromSofaScore(homeTeam: string, awayTeam: string, date: stri
     const evAway: string = event.awayTeam?.name ?? '';
     if (!teamsMatch(evHome, homeTeam) || !teamsMatch(evAway, awayTeam)) continue;
 
-    const hs: number = event.homeScore?.current ?? event.homeScore?.normaltime;
-    const as_: number = event.awayScore?.current ?? event.awayScore?.normaltime;
-    if (hs === undefined || as_ === undefined) continue;
+    const hs = sofaRegulationGoals(event.homeScore, statusCode);
+    const as_ = sofaRegulationGoals(event.awayScore, statusCode);
+    if (hs === null || as_ === null) continue;
 
     return { homeScore: hs, awayScore: as_ };
   }
@@ -457,18 +536,15 @@ export async function fetchScoreFromSportsDB(
   homeTeam: string,
   awayTeam: string,
   date: string,
-  kickoffMs?: number
+  kickoffMs?: number,
+  opts: { freeOnly?: boolean } = {} // freeOnly: only sources without a daily or total call budget
 ): Promise<MatchScore | null> {
   if (!matchCanBeOver(date, kickoffMs)) {
     console.log('  [Fetch] match cannot be over yet — not looked up');
     return null;
   }
   resetNameMissLog();
-  console.log(`  [Fetch] TheSportsDB...`);
-  const sportsDb = await fetchFromSportsDB(homeTeam, awayTeam, date);
-  if (sportsDb) { console.log(`  [Fetch] TheSportsDB: ${sportsDb.homeScore}-${sportsDb.awayScore}`); return sportsDb; }
-  console.log(`  [Fetch] TheSportsDB: no result`);
-
+  // Zulubet and ESPN come first: both are known to give the score after 90 minutes, which is what bets settle on.
   console.log(`  [Fetch] Zulubet...`);
   const { findZulubetScore } = await import('../scraper/zulubet');
   const zulu = await findZulubetScore(homeTeam, awayTeam, date).catch(() => null);
@@ -477,8 +553,18 @@ export async function fetchScoreFromSportsDB(
 
   console.log(`  [Fetch] ESPN (${ESPN_LEAGUES.length} leagues parallel)...`);
   const espn = await fetchFromESPN(homeTeam, awayTeam, date);
-  if (espn) { console.log(`  [Fetch] ESPN: ${espn.homeScore}-${espn.awayScore}`); return espn; }
+  if (espn && espn !== UNREADABLE) { console.log(`  [Fetch] ESPN: ${espn.homeScore}-${espn.awayScore}`); return espn; }
   console.log(`  [Fetch] ESPN: no result`);
+  // A match that went beyond 90 minutes: sources that cannot tell the two scores apart must not answer any more.
+  const wentFurther = espn === UNREADABLE;
+
+  if (!wentFurther) {
+    console.log(`  [Fetch] TheSportsDB...`);
+    const sportsDb = await fetchFromSportsDB(homeTeam, awayTeam, date);
+    if (sportsDb) { console.log(`  [Fetch] TheSportsDB: ${sportsDb.homeScore}-${sportsDb.awayScore}`); return sportsDb; }
+    console.log(`  [Fetch] TheSportsDB: no result`);
+  }
+  if (opts.freeOnly) return null;
 
   if (process.env.SPORTSAPIPRO_KEY) {
     console.log(`  [Fetch] SportsAPIPro...`);
@@ -488,7 +574,7 @@ export async function fetchScoreFromSportsDB(
     console.log(`  [Fetch] SportsAPIPro: no result`);
   }
 
-  if (process.env.LIVEFOOTBALLAPI_KEY) {
+  if (process.env.LIVEFOOTBALLAPI_KEY && !wentFurther) {
     console.log(`  [Fetch] LiveFootballAPI...`);
     const { fetchScoreFromLiveFootballApi } = await import('./liveFootballApiFetcher');
     const lfa = await fetchScoreFromLiveFootballApi(homeTeam, awayTeam, date, kickoffMs);
@@ -514,7 +600,7 @@ export async function fetchScoreFromSportsDB(
   }
 
   // Web search (Jina) — accepted only when two different sites state the same score.
-  if (process.env.JINA_API_KEY) {
+  if (process.env.JINA_API_KEY && !wentFurther) {
     console.log(`  [Fetch] Web search...`);
     const { fetchScoreViaSearch } = await import('./searchScoreFetcher');
     const found = await fetchScoreViaSearch(homeTeam, awayTeam, date, kickoffMs);
@@ -523,7 +609,7 @@ export async function fetchScoreFromSportsDB(
   }
 
   // Final fallback: Gemini with Google Search grounding
-  if (process.env.GEMINI_API_KEY) {
+  if (process.env.GEMINI_API_KEY && !wentFurther) {
     console.log(`  [Fetch] Gemini Search...`);
     const { fetchScoreWithGemini } = await import('./geminiEvaluator');
     const gemini = await fetchScoreWithGemini(homeTeam, awayTeam, date);

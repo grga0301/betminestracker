@@ -120,6 +120,15 @@ export async function getPendingExtTips() {
   });
 }
 
+/** Multi-match tickets already lost on which some other match is still without a result. */
+export async function getLostTicketsWithOpenLegs(sinceDate: string) {
+  const lost = await prisma.extTip.findMany({
+    where: { status: 'LOSS', date: { gte: sinceDate }, legs: { not: null } },
+    orderBy: [{ date: 'asc' }, { rank: 'asc' }],
+  });
+  return lost.filter((t) => (JSON.parse(t.legs!) as ExtLeg[]).some((l) => l.status === 'PENDING'));
+}
+
 export async function updateExtTipResult(
   id: number,
   status: string,

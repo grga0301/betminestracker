@@ -135,7 +135,7 @@ export async function fetchScoreWithGemini(
     i === 0
       ? `Use Google Search. What was the final score of the football match ${homeTeam} (home) vs ${awayTeam} (away), played on ${date} (the date may be off by one day)?
 ` +
-        `Score = goals after 90 minutes plus extra time, NOT counting a penalty shootout. Give the home team's goals first.
+        `Score = goals after 90 minutes (including stoppage time) only, NOT counting extra time or a penalty shootout. Give the home team's goals first.
 ` +
         `Reply in exactly this format:
 SCORE: H-A
@@ -145,7 +145,7 @@ SOURCE: the page you used
         `If you cannot find this exact match with certainty, reply only: SCORE: UNKNOWN`
       : `Search the web for the result of ${homeTeam} against ${awayTeam} on or around ${date}. ${homeTeam} is the HOME side.
 ` +
-        `I need the full-time result (including extra time, excluding penalties). Do not guess and do not use a different season or a different pairing of clubs.
+        `I need the score after 90 minutes (excluding extra time and penalties). Do not guess and do not use a different season or a different pairing of clubs.
 ` +
         `Answer strictly as:
 SCORE: <home goals>-<away goals>

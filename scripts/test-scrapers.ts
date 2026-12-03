@@ -4,6 +4,7 @@ import {
   mapDoubleMarket,
   parseFreeTipsDouble,
   parsePreviewHandicap,
+  ukTimeToUtc,
 } from '../src/lib/scraper/freetipsdouble';
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
@@ -53,6 +54,11 @@ check('without a line the leg is left as written', parseFreeTipsDouble(card, 0)[
 check('line printed on the card', mapDoubleMarket('Handicap Result', 'Roma (-1) (8/13)', 'Roma', 'Cagliari'), 'Home -1 (3-way)');
 check('printed line without brackets', mapDoubleMarket('Handicap Result', 'Cagliari +1 (8/13)', 'Roma', 'Cagliari'), 'Away +1 (3-way)');
 check('asian handicap stays two-way', mapDoubleMarket('Asian Handicap', 'Roma (-1) (8/13)', 'Roma', 'Cagliari'), 'Home -1');
+
+// The card prints UK time; the ticket shows ours (one hour later), legs are stored in UTC
+check('ticket time is Zagreb time', [withLine?.date, withLine?.kickoff, withLine?.legs?.[0].kickoffIso], ['2026-12-03', '18:00', '2026-12-03T17:00:00.000Z']);
+check('UK summer time', new Date(ukTimeToUtc(2026, 8, 15, 15, 0)).toISOString(), '2026-08-15T14:00:00.000Z');
+check('UK winter time', new Date(ukTimeToUtc(2026, 12, 3, 20, 0)).toISOString(), '2026-12-03T20:00:00.000Z');
 
 // ── Settling handicaps ──
 const ev = (market: string, h: number, a: number) => evaluateExtMarket(market, h, a, 'Ajax', 'FC Den Bosch');
