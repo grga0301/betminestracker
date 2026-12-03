@@ -6,7 +6,7 @@ import { sendTelegramMessage } from './telegramService';
 
 /**
  * Losing streak (tickets in a row) that triggers a Telegram alert, per dashboard source key.
- * Sources that are not listed (TipOracle, FootyAccumulators BTTS / Over 2.5 trebles) never notify.
+ * Sources that are not listed (the TipOracle ones, FootyAccumulators BTTS / Over 2.5 trebles) never notify.
  */
 export const TELEGRAM_STREAK: Record<string, number> = {
   betmines: 4,

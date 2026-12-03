@@ -37,6 +37,8 @@ const SOURCE_LABELS: Record<string, string> = {
   FST: 'FreeSuperTips',
   FT: 'FreeTips',
   TIPORACLE: 'TipOracle',
+  TIPORACLE_PICK: 'TipOracle Pick of the Day',
+  TIPORACLE_3ODDS: 'TipOracle 3 Odds',
   FOOTYACCA: 'FootyAccumulators',
   FOOTYACCA_BTTS: 'FootyAcca BTTS',
   FOOTYACCA_OVER25: 'FootyAcca Over 2.5',

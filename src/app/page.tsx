@@ -172,6 +172,18 @@ export default function HomePage() {
         />
 
         <ExtSection
+          source="TIPORACLE_PICK"
+          title="TipOracle · Pick of the Day"
+          blurb="The site's single top pick of the day (usually 1.35–1.90); tracked from 2026-12-04, no earlier history."
+        />
+
+        <ExtSection
+          source="TIPORACLE_3ODDS"
+          title="TipOracle · 3 Odds"
+          blurb="A double or treble built to reach odds around 3; tracked from 2026-12-04, no earlier history."
+        />
+
+        <ExtSection
           source="FOOTBALLPARK"
           title="FootballPark · Bet of the Day"
           blurb="One single banker pick per day (usually 1X2) with odds."

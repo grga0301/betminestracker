@@ -1,5 +1,5 @@
 // scripts/scrape-ext.ts — npm run scrape:ext
-import { scrapeTipOracleToday, type ExtScrapedTip } from '../src/lib/scraper/tiporacle';
+import { ORACLE_SLIPS, scrapeOracleSlip, type ExtScrapedTip } from '../src/lib/scraper/tiporacle';
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { scrapeFootballParkToday } from '../src/lib/scraper/footballpark';
 import { scrapeZulubetToday } from '../src/lib/scraper/zulubet';
@@ -9,7 +9,7 @@ import { kickoffMsFrom } from '../src/lib/services/fstResultFetcher';
 import { saveExtTips, dropRecentRepeats } from '../src/lib/services/extTipService';
 
 const SOURCES: [string, () => Promise<ExtScrapedTip[]>][] = [
-  ['TipOracle', scrapeTipOracleToday],
+  ...ORACLE_SLIPS.map((s): [string, () => Promise<ExtScrapedTip[]>] => [`TipOracle/${s.path}`, () => scrapeOracleSlip(s)]),
   ...FA_CATEGORIES.map(
     (c): [string, () => Promise<ExtScrapedTip[]>] => [`FootyAccumulators/${c.path}`, () => scrapeFootyAccumulatorsCategory(c)]
   ),

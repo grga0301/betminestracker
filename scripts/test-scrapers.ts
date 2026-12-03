@@ -7,6 +7,7 @@ import {
 } from '../src/lib/scraper/freetipsdouble';
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
+import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
 
 let total = 0;
 let bad = 0;
@@ -65,6 +66,35 @@ check('positive line, push', ev('Home +1', 0, 1), null);
 check('positive line written with the team', ev('FC Den Bosch +2', 1, 0), 'WIN');
 check('"+" still joins two bets', ev('Home Win + Over 2.5', 2, 0), 'LOSS');
 check('handicap never goes to the LLM', ['Home -2', 'Home -2 (3-way)', 'Alternative Handicap Result: Ajax', 'Over 2.5 Goals', 'BTTS - Yes'].map(isHandicapMarket), [true, true, true, false, false]);
+
+// ── TipOracle: the pick of the day and the 3 odds slip ──
+const [pickSlip, oddsSlip] = ORACLE_SLIPS;
+const later = Date.parse('2026-12-04T15:15:00Z');
+const before = later - 3600_000;
+const toLeg = (when: string, match: string, code: string, odd: string, chance: string) =>
+  `<li data-c="${code}"><span class="when">${when}</span><span class="m"><a href="#">${match}</a><small>Spain · La Liga</small></span><span class="p"><span class="pk-tag">${code}</span><small class="slip-po"><b>@${odd}</b><i>${chance}%</i></small></span></li>`;
+const kickoff = (ms: number) => `<time data-ts="${ms / 1000}">x</time>`;
+const toPage = (id: string, total: string, legsHtml: string) =>
+  `<article class="slip s-open" id="${id}"><div class="slip-o"><small>Total odds</small><b>${total}</b></div><ol class="legs">${legsHtml}</ol><footer><b class="slip-ch">42%</b></footer></article>`;
+const single = toPage('banker', '1.79', toLeg(kickoff(later), 'Al-Ahli Jeddah v Al-Faisaly FC', 'GG', '1.79', '62'));
+const double = toPage('3-odds', '2.81', toLeg(kickoff(later + 7200_000), 'Ajax v Den Bosch', 'O1.5', '1.65', '65') + toLeg(kickoff(later), 'CD Coria v Malaga', 'X2', '1.70', '64'));
+
+const picked = parseOracleSlip(single, pickSlip, before)[0];
+check('pick of the day: single tip', [picked?.source, picked?.date, picked?.homeTeam, picked?.awayTeam, picked?.market, picked?.odd, picked?.confidence, picked?.kickoff, picked?.legs], ['TIPORACLE_PICK', '2026-12-04', 'Al-Ahli Jeddah', 'Al-Faisaly FC', 'BTTS - Yes', 1.79, 62, '16:15', undefined]);
+const slip3 = parseOracleSlip(double, oddsSlip, before)[0];
+check('3 odds: ticket in kickoff order', [slip3?.source, slip3?.market, slip3?.odd, slip3?.confidence, slip3?.legs?.map((l) => l.homeTeam + ' | ' + l.market)], ['TIPORACLE_3ODDS', '2-fold: Draw or Away / Over 1.5 Goals', 2.81, 42, ['CD Coria | Draw or Away', 'Ajax | Over 1.5 Goals']]);
+const quiet = console.log;
+console.log = () => {};
+const startedLive = parseOracleSlip(toPage('3-odds', '2.81', toLeg('<span class="live">83\'</span>', 'CD Coria v Malaga', 'GG', '1.70', '64') + toLeg(kickoff(later), 'Ajax v Den Bosch', 'GG', '1.65', '65')), oddsSlip, before);
+const startedByClock = parseOracleSlip(single, pickSlip, later + 1);
+console.log = quiet;
+check('a live leg: not stored', startedLive, []);
+check('kickoff passed: not stored', startedByClock, []);
+let missing = 'no error';
+try { parseOracleSlip('<main>redesigned</main>', pickSlip, before); } catch { missing = 'error'; }
+check('missing slip is reported, not silently empty', missing, 'error');
+check('codes read by the evaluator', ['1', 'X', '2', '1X', 'X2', '12', 'GG', 'NG', 'O1.5', 'O2.5', 'U2.5', 'U3.5'].map((c) => evaluateExtMarket(mapOracleCode(c), 2, 1, 'A', 'B')), ['WIN', 'LOSS', 'LOSS', 'WIN', 'LOSS', 'WIN', 'WIN', 'LOSS', 'WIN', 'WIN', 'LOSS', 'WIN']);
+check('unknown code stays unsettled', evaluateExtMarket(mapOracleCode('HT1', 'HT 1'), 2, 1), null);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──
 const faPage = (title: string, kickoff: string) =>

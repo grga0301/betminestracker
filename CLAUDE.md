@@ -18,7 +18,7 @@ Vercel only serves the UI and read APIs. **All scraping/resolving runs in GitHub
 | BetMines double | `BetDouble` | `scraper/betmines.ts` (Playwright + **Scrape.do**) | Cloudflare blocks direct access (since 2026-10-04); fetched via Scrape.do (`SCRAPEDO_TOKEN`, 1000 requests/month) with a fallback chain: `render` without `super` first (works), then `super` variants, then Jina. `super=true` often returns 502 ROTATION_FAILED. Scheduled runs only call it 00–11 UTC (GitHub delays crons by up to ~6 h); runs exit at once when today's double exists. |
 | FreeSuperTips | `FstTip` | `scraper/freesupertips.ts` | `scripts/*-fst.ts` | **FST odds** = best bookmaker return / stake; the displayed stake is inferred from the fractional odds in the bookmaker links (`computeBestOdds`), because guessing it from the dropdown once halved some odds (1.05 instead of 2.10). Odds < 1.2 are logged as a warning.
 | FreeTips.com | `FtTip` | `scraper/freetips.ts` | falls back to `r.jina.ai` when GitHub IPs get 403 |
-| TipOracle (3 tips/day) | `ExtTip` `TIPORACLE` | `scraper/tiporacle.ts` | jina fallback on 403 |
+| TipOracle Pick of the Day / 3 Odds | `ExtTip` `TIPORACLE_PICK`, `TIPORACLE_3ODDS` | `scraper/tiporacle.ts` | `/oracle-picks-today` (single, ~1.35–1.90) and `/3-odds-tips` (2–3 legs, ~3); kickoffs from `data-ts`, a slip is stored only before its first kickoff and the version seen first is kept (the site may change it until then); r.jina.ai fallback on 403. Tracked from 2026-12-03; no Telegram alert configured. The old 3-tips list (`TIPORACLE`) vanished in a redesign (last 2026-11-12): history kept, no longer scraped, excluded from the health banner |
 | FootyAccumulators Bet of the Day | `ExtTip` `FOOTYACCA` | `scraper/footyaccumulators.ts` | reads `__NEXT_DATA__` JSON; single tip, may be combined market |
 | FootyAccumulators BTTS / Over 2.5 trebles | `FOOTYACCA_BTTS`, `FOOTYACCA_OVER25` | same | multi-leg tickets (3–6 legs), `legs` JSON column, odds ~4–13. Their Vercel cache can serve a copy that is days old (`x-vercel-cache: STALE`; on 2026-12-03 it hid a tip already published): the scraper asks again after 8 s and 15 s. Some Thursdays have no treble at all |
 | FootballPark Bet of the Day | `ExtTip` `FOOTBALLPARK` | `scraper/footballpark.ts` | jina fallback when GitHub IPs refused |
@@ -83,7 +83,7 @@ Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 3
 ## Decisions already made (don't redo)
 - **Removed:** Facebook "Tipoznalac" tickets (code gone; `FbTicket`/`FbSelection` tables intentionally kept so data isn't lost; schema comment says so). **Dropped:** Forebet.
 - **No Windows Task Scheduler**, and **no self-hosted runner on this PC** — it is the user's *employer's* laptop; the user's work/IT exposure is a concern. Don't suggest installing persistent agents/services here.
-- Wanted odds range for new sources: roughly **1.7–2.2**. Sources that fit: Zulubet (rule-based). FootyAccumulators/FootballPark are ~2.5–5; TipOracle ~1.6.
+- Wanted odds range for new sources: roughly **1.7–2.2**. Sources that fit: Zulubet (rule-based). FootyAccumulators/FootballPark are ~2.5–5; the old TipOracle list was ~1.6.
 - Betting-system questions (waiting for N losses, Martingale): data (Zulubet, 105 tips, longest losing run 3) shows no edge from waiting; Martingale simulated 55 % ruin at 100u bankroll. Be honest that 105 tips can't prove an edge (ROI +5.3 % ± ~9 %).
 
 ## Data caveats

@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 const STALE_DAYS = 2;
 
 const EXT_LABELS: Record<string, string> = {
-  TIPORACLE: 'TipOracle',
+  TIPORACLE_PICK: 'TipOracle Pick of the Day',
+  TIPORACLE_3ODDS: 'TipOracle 3 Odds',
   FOOTYACCA: 'FootyAccumulators',
   FOOTYACCA_BTTS: 'FootyAcca BTTS',
   FOOTYACCA_OVER25: 'FootyAcca Over 2.5',
@@ -18,6 +19,10 @@ const EXT_LABELS: Record<string, string> = {
   BETMINES_RISK: 'BetMines Risk',
   ZULUBET: 'Zulubet',
 };
+
+/** Sources that no longer publish: their history stays, but they are not reported as broken. */
+const RETIRED = new Set(['TIPORACLE']);
+const LIVE_SOURCES = EXT_SOURCES.filter((s) => !RETIRED.has(s));
 
 function daysBetween(from: string, to: string): number {
   return Math.floor((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -31,7 +36,7 @@ export async function GET() {
       prisma.betDouble.findFirst({ orderBy: { date: 'desc' }, select: { date: true } }),
       prisma.fstTip.findFirst({ orderBy: { date: 'desc' }, select: { date: true } }),
       prisma.ftTip.findFirst({ orderBy: { date: 'desc' }, select: { date: true } }),
-      ...EXT_SOURCES.map((source) =>
+      ...LIVE_SOURCES.map((source) =>
         prisma.extTip.findFirst({ where: { source }, orderBy: { date: 'desc' }, select: { date: true } })
       ),
     ]);
@@ -39,7 +44,7 @@ export async function GET() {
       { key: 'BETMINES', label: 'BetMines Double', last: bet?.date ?? null },
       { key: 'FST', label: 'FreeSuperTips', last: fst?.date ?? null },
       { key: 'FT', label: 'FreeTips', last: ft?.date ?? null },
-      ...EXT_SOURCES.map((s, i) => ({ key: s, label: EXT_LABELS[s] ?? s, last: ext[i]?.date ?? null })),
+      ...LIVE_SOURCES.map((s, i) => ({ key: s, label: EXT_LABELS[s] ?? s, last: ext[i]?.date ?? null })),
     ].map((r) => {
       // Tips can be scheduled for tomorrow (e.g. FootyAccumulators), so a future date counts as fresh.
       const age = r.last ? Math.max(0, daysBetween(r.last, today)) : null;
