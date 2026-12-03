@@ -37,6 +37,9 @@ const TEAM_ALIASES: Record<string, string> = {
   csucraiova: 'universitateacraiova',
   csuniversitateacraiova: 'universitateacraiova',
   univcraiova: 'universitateacraiova',
+  // "Gualberto Villarroel SJ" (FootballPark) = "GV San José" (ESPN), Bolivia.
+  gualbertovillarroelsj: 'gvsanjose',
+  gualbertovillarroelsanjose: 'gvsanjose',
 };
 
 // Club-name filler words that differ between sources ("Celta de Vigo" vs "Celta Vigo").
@@ -53,7 +56,7 @@ function stripMarks(name: string): string {
 }
 
 // Clubs whose names are a word-prefix of a different club (compact, without filler): never the same team.
-const DISTINCT_CLUBS = new Set(['parisfc|parissaintgermain', 'dundee|dundeeunited', 'inter|intermiami', 'fortunakoln|koln', 'cologne|fortunakoln', 'fccologne|fortunakoln', 'fckoln|fortunakoln']);
+const DISTINCT_CLUBS = new Set(['parisfc|parissaintgermain', 'dundee|dundeeunited', 'inter|intermiami', 'fortunakoln|koln', 'cologne|fortunakoln', 'fccologne|fortunakoln', 'fckoln|fortunakoln', 'gualbertovillarroelsanjose|sanjose', 'gualbertovillarroelsj|sanjose', 'gvsanjose|sanjose', 'clubsanjose|gvsanjose']);
 
 function compactOf(name: string): string {
   return stripMarks(name).toLowerCase().replace(/[^a-z0-9]/g, '');
