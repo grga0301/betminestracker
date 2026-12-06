@@ -10,6 +10,7 @@ import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scrap
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
 import { parseBetClever } from '../src/lib/scraper/betclever';
+import { sourceHealth } from '../src/lib/sourceHealth';
 
 let total = 0;
 let bad = 0;
@@ -133,6 +134,17 @@ check('BetClever: accents and "&" do not break the pairing', parseBetClever(bcPi
 check('BetClever: BTTS', [evaluateExtMarket('Both Teams to Score', 1, 1, 'Everton', 'Fulham'), evaluateExtMarket('Both Teams to Score', 2, 0, 'Everton', 'Fulham')], ['WIN', 'LOSS']);
 check('BetClever: Over 2.5 Match Goals', [evaluateExtMarket('Over 2.5 Match Goals', 2, 1, 'Brentford', 'Manchester City'), evaluateExtMarket('Over 2.5 Match Goals', 1, 1, 'Brentford', 'Manchester City')], ['WIN', 'LOSS']);
 check('BetClever: <team> WIN', [evaluateExtMarket('Aston Villa WIN', 1, 0, 'Aston Villa', 'Crystal Palace'), evaluateExtMarket('Aston Villa WIN', 1, 2, 'Aston Villa', 'Crystal Palace'), evaluateExtMarket('Aston Villa WIN', 1, 1, 'Aston Villa', 'Crystal Palace')], ['WIN', 'LOSS', 'LOSS']);
+
+// ── Stale-source banner: a new source without tips is "waiting" for a few days ──
+const hs = (key: string, last: string | null, today: string) => { const h = sourceHealth(key, last, today); return [h.stale, h.waiting]; };
+check('health: new source, day 0, no tip yet', hs('BETCLEVER', null, '2026-12-06'), [false, true]);
+check('health: new source, day 2, no tip yet', hs('BETCLEVER', null, '2026-12-08'), [false, true]);
+check('health: new source, day 3, still nothing: stale again', hs('BETCLEVER', null, '2026-12-09'), [true, false]);
+check('health: first tip arrived, fresh', hs('BETCLEVER', '2026-12-07', '2026-12-07'), [false, false]);
+check('health: after the first tip the normal rule applies', hs('BETCLEVER', '2026-12-07', '2026-12-10'), [true, false]);
+check('health: other sources without tips are stale at once', hs('ZULUBET', null, '2026-12-06'), [true, false]);
+check('health: tip of yesterday is fresh, 2 days old is stale', [hs('ZULUBET', '2026-12-05', '2026-12-06')[0], hs('ZULUBET', '2026-12-04', '2026-12-06')[0]], [false, true]);
+check('health: tip scheduled for tomorrow is fresh', sourceHealth('FOOTYACCA', '2026-12-07', '2026-12-06').ageDays, 0);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──
 const faPage = (title: string, kickoff: string) =>
