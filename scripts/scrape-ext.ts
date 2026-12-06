@@ -11,7 +11,7 @@ import { saveExtTips, dropRecentRepeats } from '../src/lib/services/extTipServic
 
 const SOURCES: [string, () => Promise<ExtScrapedTip[]>][] = [
   ...ORACLE_SLIPS.map((s): [string, () => Promise<ExtScrapedTip[]>] => [`TipOracle/${s.path}`, () => scrapeOracleSlip(s)]),
-  ...FA_CATEGORIES.map(
+  ...FA_CATEGORIES.filter((c) => !c.retired).map(
     (c): [string, () => Promise<ExtScrapedTip[]>] => [`FootyAccumulators/${c.path}`, () => scrapeFootyAccumulatorsCategory(c)]
   ),
   ['FootballPark', scrapeFootballParkToday],

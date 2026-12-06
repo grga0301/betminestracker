@@ -155,17 +155,6 @@ export default function HomePage() {
         />
 
         <ExtSection
-          source="FOOTYACCA_BTTS"
-          title="FootyAccumulators · BTTS Treble"
-          blurb="Three-match BTTS Yes treble, published the day before. Wins only if all three legs win."
-        />
-        <ExtSection
-          source="FOOTYACCA_OVER25"
-          title="FootyAccumulators · Over 2.5 Treble"
-          blurb="Three-match Over 2.5 goals treble, published the day before. Wins only if all three legs win."
-        />
-
-        <ExtSection
           source="ZULUBET"
           title="Zulubet · Picks @1.7–2.2"
           blurb="Algorithmic 1X2 predictions: up to three most probable single picks per day priced 1.70–2.20, with full history."

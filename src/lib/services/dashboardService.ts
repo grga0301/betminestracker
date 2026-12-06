@@ -138,8 +138,6 @@ export async function getDashboard(): Promise<SourceSummary[]> {
     summarize('tiporacle-pick', 'TipOracle · Pick of the Day', extBy('TIPORACLE_PICK')),
     summarize('tiporacle-3odds', 'TipOracle · 3 Odds', extBy('TIPORACLE_3ODDS')),
     summarize('footyacca', 'FootyAccumulators · Bet of the Day', extBy('FOOTYACCA')),
-    summarize('footyacca-btts', 'FootyAccumulators · BTTS treble', extBy('FOOTYACCA_BTTS')),
-    summarize('footyacca-o25', 'FootyAccumulators · Over 2.5 treble', extBy('FOOTYACCA_OVER25')),
     summarize('footballpark', 'FootballPark', extBy('FOOTBALLPARK')),
     summarize('betclever', 'BetClever · Bet of the Day', extBy('BETCLEVER')),
     summarize('betmines-risk', 'BetMines · Risk', extBy('BETMINES_RISK')),

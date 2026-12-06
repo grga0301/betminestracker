@@ -22,7 +22,7 @@ const EXT_LABELS: Record<string, string> = {
 };
 
 /** Sources that no longer publish: their history stays, but they are not reported as broken. */
-const RETIRED = new Set(['TIPORACLE']);
+const RETIRED = new Set(['TIPORACLE', 'FOOTYACCA_BTTS', 'FOOTYACCA_OVER25']);
 const LIVE_SOURCES = EXT_SOURCES.filter((s) => !RETIRED.has(s));
 
 function daysBetween(from: string, to: string): number {

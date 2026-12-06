@@ -23,12 +23,14 @@ export interface FaCategory {
   path: string;
   source: ExtSourceKey;
   title: RegExp;
+  /** No longer scraped or shown (history stays in the database); the parser and its tests still know the category. */
+  retired?: boolean;
 }
 
 export const FA_CATEGORIES: FaCategory[] = [
   { path: 'bet-of-the-day', source: 'FOOTYACCA', title: /bet of the day/i },
-  { path: 'btts', source: 'FOOTYACCA_BTTS', title: /btts/i },
-  { path: 'over-2-5-trebles', source: 'FOOTYACCA_OVER25', title: /over 2\.5/i },
+  { path: 'btts', source: 'FOOTYACCA_BTTS', title: /btts/i, retired: true }, // dropped 2026-12-06
+  { path: 'over-2-5-trebles', source: 'FOOTYACCA_OVER25', title: /over 2\.5/i, retired: true }, // dropped 2026-12-06
 ];
 
 /** "79/50" → 2.58, "4.37/1" → 5.37 */
