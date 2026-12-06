@@ -9,6 +9,7 @@ import {
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
+import { parseBetClever } from '../src/lib/scraper/betclever';
 
 let total = 0;
 let bad = 0;
@@ -101,6 +102,37 @@ try { parseOracleSlip('<main>redesigned</main>', pickSlip, before); } catch { mi
 check('missing slip is reported, not silently empty', missing, 'error');
 check('codes read by the evaluator', ['1', 'X', '2', '1X', 'X2', '12', 'GG', 'NG', 'O1.5', 'O2.5', 'U2.5', 'U3.5'].map((c) => evaluateExtMarket(mapOracleCode(c), 2, 1, 'A', 'B')), ['WIN', 'LOSS', 'LOSS', 'WIN', 'LOSS', 'WIN', 'WIN', 'LOSS', 'WIN', 'WIN', 'LOSS', 'WIN']);
 check('unknown code stays unsettled', evaluateExtMarket(mapOracleCode('HT1', 'HT 1'), 2, 1), null);
+
+// ── BetClever: the one free pick of the day (excerpt of the real page of 2026-12-06) ──
+const bcPick = (match: string, market: string, desc: string) =>
+  `<div class="match-hero__part">Todays Best Bet</div><div class="tips-pick"><a href="/h2h/x/" class="tips-pick__logos"><img alt="A"></a>
+   <div class="tips-pick__meta"><span class="tips-pick__time">Sunday 14:00 PM</span><div>${match}</div>
+   <b>${market} <span style="color: x">(70% confidence)</span></b></div></div>
+   <div class="tipJustification"><h3>Tip Description</h3><p>${desc}</p></div>`;
+const bcLd = (home: string, away: string, start: string) =>
+  `<script type="application/ld+json">{ "@context": "https://schema.org", "@graph": [ { "@type": "SportsEvent", "name": "${home} vs ${away}", "homeTeam": { "@type": "SportsTeam", "name": "${home}" }, "awayTeam": { "@type": "SportsTeam", "name": "${away}" }, "startDate": "${start}" } ] }</script>`;
+const bcDesc = 'We have selected <b>Both Teams to Score</b> in the England Premier League match between Everton &amp; Fulham because it provides us with a value bet. The bookies have given this selection a probability of 57% with their odds of 1.75. We believe the probability of this selection winning is 70%.';
+const bcPage = bcPick('Everton vs Fulham', 'Both Teams to Score', bcDesc) + bcLd('Everton', 'Fulham', '2026-12-06T14:00:00+00:00');
+const bcNow = Date.parse('2026-12-06T09:00:00Z');
+const quiet2 = console.log;
+console.log = () => {};
+const bc = parseBetClever(bcPage, bcNow)[0];
+const bcStarted = parseBetClever(bcPage, Date.parse('2026-12-06T14:00:01Z'));
+const bcNoPick = parseBetClever('<div class="match-hero__part">Todays Best Bet</div><div class="bc-locked-list">9 more picks</div>', bcNow);
+console.log = quiet2;
+check('BetClever: tip read', [bc?.source, bc?.date, bc?.rank, bc?.homeTeam, bc?.awayTeam, bc?.league, bc?.market, bc?.pick, bc?.odd, bc?.confidence], ['BETCLEVER', '2026-12-06', 1, 'Everton', 'Fulham', 'England Premier League', 'Both Teams to Score', 'Both Teams to Score', 1.75, 70]);
+check('BetClever: kickoff shown in Zagreb time (UTC+1 in winter)', bc?.kickoff, '15:00');
+check('BetClever: kickoff passed: not stored', bcStarted, []);
+check('BetClever: no free pick: nothing, no error', bcNoPick, []);
+const bcThrows = (html: string) => { try { console.log = () => {}; parseBetClever(html, bcNow); return 'no error'; } catch { return 'error'; } finally { console.log = quiet2; } };
+check('BetClever: no odds in the description is reported', bcThrows(bcPick('Everton vs Fulham', 'Both Teams to Score', 'A value bet.') + bcLd('Everton', 'Fulham', '2026-12-06T14:00:00+00:00')), 'error');
+check('BetClever: no JSON-LD kickoff is reported', bcThrows(bcPick('Everton vs Fulham', 'Both Teams to Score', bcDesc)), 'error');
+check('BetClever: JSON-LD of another match is not used', bcThrows(bcPick('Everton vs Fulham', 'Both Teams to Score', bcDesc) + bcLd('Arsenal', 'Chelsea', '2026-12-06T14:00:00+00:00')), 'error');
+check('BetClever: accents and "&" do not break the pairing', parseBetClever(bcPick('Bayer Leverkusen vs Borussia Mönchengladbach', 'Both Teams to Score', bcDesc) + bcLd('Bayer Leverkusen', 'Borussia Monchengladbach', '2026-12-06T14:00:00Z'), bcNow)[0]?.awayTeam, 'Borussia Mönchengladbach');
+// the markets seen on the site are settled by the shared evaluator
+check('BetClever: BTTS', [evaluateExtMarket('Both Teams to Score', 1, 1, 'Everton', 'Fulham'), evaluateExtMarket('Both Teams to Score', 2, 0, 'Everton', 'Fulham')], ['WIN', 'LOSS']);
+check('BetClever: Over 2.5 Match Goals', [evaluateExtMarket('Over 2.5 Match Goals', 2, 1, 'Brentford', 'Manchester City'), evaluateExtMarket('Over 2.5 Match Goals', 1, 1, 'Brentford', 'Manchester City')], ['WIN', 'LOSS']);
+check('BetClever: <team> WIN', [evaluateExtMarket('Aston Villa WIN', 1, 0, 'Aston Villa', 'Crystal Palace'), evaluateExtMarket('Aston Villa WIN', 1, 2, 'Aston Villa', 'Crystal Palace'), evaluateExtMarket('Aston Villa WIN', 1, 1, 'Aston Villa', 'Crystal Palace')], ['WIN', 'LOSS', 'LOSS']);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──
 const faPage = (title: string, kickoff: string) =>

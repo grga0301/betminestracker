@@ -14,6 +14,7 @@ export type ExtSourceKey =
   | 'FOOTYACCA_OVER25'
   | 'FOOTBALLPARK'
   | 'FOOTBALLSUPER'
+  | 'BETCLEVER'
   | 'FREETIPS_DOUBLE'
   | 'BETMINES_RISK'
   | 'ZULUBET';

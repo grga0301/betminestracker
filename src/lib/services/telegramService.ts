@@ -44,6 +44,7 @@ const SOURCE_LABELS: Record<string, string> = {
   FOOTYACCA_OVER25: 'FootyAcca Over 2.5',
   FOOTBALLPARK: 'FootballPark',
   FOOTBALLSUPER: 'FootballSuper',
+  BETCLEVER: 'BetClever',
   FREETIPS_DOUBLE: 'FreeTips Daily Double',
   BETMINES_RISK: 'BetMines Risk',
   ZULUBET: 'Zulubet',

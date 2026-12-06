@@ -190,6 +190,12 @@ export default function HomePage() {
         />
 
         <ExtSection
+          source="BETCLEVER"
+          title="BetClever · Bet of the Day"
+          blurb="The one free pick of the day (usually BTTS, Over 2.5 or a favourite, odds around 1.5–1.9); the site's other picks are paid and not tracked. Tracked from 2026-12-06, no earlier history."
+        />
+
+        <ExtSection
           source="BETMINES_RISK"
           title="BetMines · Risk"
           blurb="BetMines' daily higher-odds multiple (the Risk bet next to the Double); BetMines keeps no history of it, so tracking starts when this source was added."

@@ -2,6 +2,7 @@
 import { ORACLE_SLIPS, scrapeOracleSlip, type ExtScrapedTip } from '../src/lib/scraper/tiporacle';
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { scrapeFootballParkToday } from '../src/lib/scraper/footballpark';
+import { scrapeBetCleverToday } from '../src/lib/scraper/betclever';
 import { scrapeZulubetToday } from '../src/lib/scraper/zulubet';
 import { scrapeFootballSuperToday } from '../src/lib/scraper/footballsuper';
 import { scrapeFreeTipsDoubleToday } from '../src/lib/scraper/freetipsdouble';
@@ -14,6 +15,7 @@ const SOURCES: [string, () => Promise<ExtScrapedTip[]>][] = [
     (c): [string, () => Promise<ExtScrapedTip[]>] => [`FootyAccumulators/${c.path}`, () => scrapeFootyAccumulatorsCategory(c)]
   ),
   ['FootballPark', scrapeFootballParkToday],
+  ['BetClever', scrapeBetCleverToday],
   [
     'FootballSuper',
     async () => {
