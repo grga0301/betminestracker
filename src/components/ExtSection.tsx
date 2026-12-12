@@ -116,12 +116,13 @@ export function ExtSection({ source, title, blurb }: Props) {
                     {t.legs ? (
                       <div className="space-y-0.5">
                         {t.legs.map((l, i) => (
-                          <p key={i} className="text-sm text-[var(--chalk)] truncate">
+                          <p key={i} className="text-sm text-[var(--chalk)]">
                             <span className={legTone(l.status)}>{legIcon(l.status)}</span>{' '}
                             {l.homeTeam} <span className="text-[var(--chalk-dim)]">vs</span> {l.awayTeam}
                             {l.homeScore !== null && l.awayScore !== null && (
                               <span className="font-mono-data text-xs text-[var(--chalk-dim)]"> {l.homeScore}–{l.awayScore}</span>
                             )}
+                            <span className="text-[11px] text-[var(--chalk-dim)]"> · {l.market}</span>
                           </p>
                         ))}
                       </div>
