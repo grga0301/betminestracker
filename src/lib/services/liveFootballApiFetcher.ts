@@ -2,16 +2,19 @@
 // Final scores from live-football-api.com: GET /api/v1/matches?date= returns the whole day (~1400 matches in ~300
 // leagues, small leagues included). Backup for SportsAPIPro, whose coverage has gaps.
 //
-// Budget: the free account holds 500 credits in total (1 per call, they never expire), so day schedules are cached in
-// the ScheduleCache table (key "lfa:<date>", shared by all workflows), at most MAX_CALLS_PER_RUN calls per process, and
-// no calls at all once fewer than MIN_CREDITS remain. Only matches with status "finished" count.
+// Budget: the free account holds 500 credits in total (1 per call, they never expire), so each day is fetched ONCE, when it
+// is complete (06:00 UTC the next day), and cached in the ScheduleCache table (key "lfa:<date>", shared by all workflows):
+// about one credit a day however many tips are waiting. One more try a day later only if a wanted match is in the list
+// without a final result. At most MAX_CALLS_PER_RUN calls per process, none once fewer than MIN_CREDITS remain.
+// Only matches with status "finished" count.
 
 import { prisma } from '../db/prisma';
 import { teamsMatch, noteNameMiss } from './fstResultFetcher';
 
 const MAX_CALLS_PER_RUN = 2;
 const MIN_CREDITS = 60;
-const REFRESH_MINUTES = 180; // today / yesterday
+const DAY_MS = 864e5;
+const COMPLETE_AFTER_MS = DAY_MS + 6 * 3600_000; // counted from 00:00 UTC of the listed day
 let callsThisRun = 0;
 let blocked = false;
 
@@ -65,7 +68,18 @@ async function fetchDay(date: string): Promise<Row[] | null> {
   }
 }
 
-async function daySchedule(date: string): Promise<Row[] | null> {
+/**
+ * May the day's list be fetched (again)? `fetchedAt` is the time of the cached copy, `unfinished` says that the wanted
+ * match is in that copy without a final result.
+ */
+export function shouldFetchDay(date: string, fetchedAt: number | null, unfinished: boolean, now = Date.now()): boolean {
+  const complete = Date.parse(date) + COMPLETE_AFTER_MS;
+  if (now < complete) return false;
+  if (fetchedAt === null || fetchedAt < complete) return true; // nothing yet, or a copy taken while the day was running
+  return unfinished && now >= complete + DAY_MS && fetchedAt < complete + DAY_MS; // the single retry
+}
+
+async function daySchedule(date: string, wanted: (row: Row) => boolean): Promise<Row[] | null> {
   let cached: { rows: Row[]; fetchedAt: Date } | null = null;
   try {
     const c = await prisma.scheduleCache.findUnique({ where: { date: `lfa:${date}` } });
@@ -73,13 +87,8 @@ async function daySchedule(date: string): Promise<Row[] | null> {
   } catch {
     // table missing — fall through to a live call
   }
-  if (cached) {
-    const ageMin = (Date.now() - cached.fetchedAt.getTime()) / 60_000;
-    const recent = date >= new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-    const hasOpen = cached.rows.some((r) => ['scheduled', 'live'].includes(r[4]));
-    const fresh = recent ? ageMin < REFRESH_MINUTES : !hasOpen || ageMin < 24 * 60;
-    if (fresh) return cached.rows;
-  }
+  const unfinished = !!cached?.rows.some((r) => r[4] !== 'finished' && wanted(r));
+  if (!shouldFetchDay(date, cached?.fetchedAt.getTime() ?? null, unfinished)) return cached?.rows ?? null;
   return (await fetchDay(date)) ?? cached?.rows ?? null;
 }
 
@@ -95,8 +104,9 @@ export async function fetchScoreFromLiveFootballApi(
 
   const shift = (n: number) => new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
+  const wanted = ([h, a]: Row) => teamsMatch(h, home) && teamsMatch(a, away);
   for (const day of [date, shift(1), shift(-1)].filter((d) => d <= today)) {
-    const rows = await daySchedule(day);
+    const rows = await daySchedule(day, wanted);
     if (!rows) continue;
     for (const [h, a, hs, as, status] of rows) {
       if (status !== 'finished' || hs === null || as === null) continue;

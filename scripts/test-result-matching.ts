@@ -5,6 +5,7 @@ import {
 } from '../src/lib/services/fstResultFetcher';
 import { pickZuluScore, sameTeam, type ZuluRow } from '../src/lib/scraper/zulubet';
 import { sideKey } from '../src/lib/services/teamSides';
+import { shouldFetchDay } from '../src/lib/services/liveFootballApiFetcher';
 
 let bad = 0;
 let total = 0;
@@ -105,6 +106,19 @@ eq('over', matchCanBeOver('2026-11-08', Date.parse('2026-11-08T13:00:00Z'), now)
 eq('no kickoff, same day', matchCanBeOver('2026-11-08', undefined, now), false);
 eq('no kickoff, day before', matchCanBeOver('2026-11-07', undefined, now), true);
 eq('bad kickoff, same day', matchCanBeOver('2026-11-08', NaN, now), false);
+
+// LiveFootballAPI has 500 credits in total: a day is fetched once, when it is complete
+const at = (s: string) => Date.parse(s);
+const lfa = (fetched: string | null, unfinished: boolean, when: string) =>
+  shouldFetchDay('2026-12-11', fetched === null ? null : at(fetched), unfinished, at(when));
+eq('lfa day still running', lfa(null, false, '2026-12-11T22:00:00Z'), false);
+eq('lfa too early next morning', lfa(null, false, '2026-12-12T05:59:00Z'), false);
+eq('lfa complete and not cached', lfa(null, false, '2026-12-12T06:00:00Z'), true);
+eq('lfa partial copy is replaced', lfa('2026-12-11T18:00:00Z', false, '2026-12-12T07:00:00Z'), true);
+eq('lfa full copy is kept', lfa('2026-12-12T07:00:00Z', false, '2026-12-15T07:00:00Z'), false);
+eq('lfa unfinished match, same day', lfa('2026-12-12T07:00:00Z', true, '2026-12-12T20:00:00Z'), false);
+eq('lfa unfinished match, a day later', lfa('2026-12-12T07:00:00Z', true, '2026-12-13T07:00:00Z'), true);
+eq('lfa only one retry', lfa('2026-12-13T07:00:00Z', true, '2026-12-16T07:00:00Z'), false);
 
 console.log(bad === 0 ? `ALL OK (${total} checks)` : `${bad} of ${total} checks failed`);
 process.exit(bad === 0 ? 0 : 1);
