@@ -112,6 +112,24 @@ function toTip(r: ZuluRow, rank: number): ExtScrapedTip {
   };
 }
 
+/**
+ * The ranking changes during the day as matches start or odds move, so a stored match can come back under another rank.
+ * Matches already stored are dropped and the others take the ranks still free, at most `n` picks per day in all.
+ */
+export function fillFreeRanks<T extends { homeTeam: string; awayTeam: string; rank: number }>(
+  tips: T[],
+  stored: { homeTeam: string; awayTeam: string; rank: number }[],
+  n = ZULU_PICKS_PER_DAY
+): T[] {
+  const key = (t: { homeTeam: string; awayTeam: string }) => `${t.homeTeam}|${t.awayTeam}`;
+  const have = new Set(stored.map(key));
+  const free = Array.from({ length: n }, (_, i) => i + 1).filter((r) => !stored.some((s) => s.rank === r));
+  return tips
+    .filter((t) => !have.has(key(t)))
+    .slice(0, free.length)
+    .map((t, i) => ({ ...t, rank: free[i] }));
+}
+
 /** First-seen picks for today's matches that have not started yet (hourly job; unique key keeps the first). */
 export async function scrapeZulubetToday(): Promise<ExtScrapedTip[]> {
   const today = new Date().toISOString().slice(0, 10);

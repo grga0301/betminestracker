@@ -10,6 +10,9 @@ import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scrap
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
 import { parseBetClever } from '../src/lib/scraper/betclever';
+import { fillFreeRanks } from '../src/lib/scraper/zulubet';
+import { footballSuperHasNoTip, parseFootballSuper } from '../src/lib/scraper/footballsuper';
+import { workflowsForSlot } from '../src/lib/cronSlots';
 import { sourceHealth } from '../src/lib/sourceHealth';
 
 let total = 0;
@@ -145,6 +148,22 @@ check('health: after the first tip the normal rule applies', hs('BETCLEVER', '20
 check('health: other sources without tips are stale at once', hs('ZULUBET', null, '2026-12-06'), [true, false]);
 check('health: tip of yesterday is fresh, 2 days old is stale', [hs('ZULUBET', '2026-12-05', '2026-12-06')[0], hs('ZULUBET', '2026-12-04', '2026-12-06')[0]], [false, true]);
 check('health: tip scheduled for tomorrow is fresh', sourceHealth('FOOTYACCA', '2026-12-07', '2026-12-06').ageDays, 0);
+
+// ── Zulubet: a stored match must not come back under another rank (2026-12-24, Göztepe stored as rank 1 and 2) ──
+const zm = (homeTeam: string, rank: number) => ({ homeTeam, awayTeam: 'X', rank });
+check('zulu: nothing stored', fillFreeRanks([zm('A', 1), zm('B', 2)], []), [zm('A', 1), zm('B', 2)]);
+check('zulu: stored match dropped, others take free ranks', fillFreeRanks([zm('R', 1), zm('G', 2), zm('K', 3)], [zm('G', 1)]), [zm('R', 2), zm('K', 3)]);
+check('zulu: never more than three a day', fillFreeRanks([zm('D', 1), zm('E', 2)], [zm('A', 1), zm('B', 3)]), [zm('D', 2)]);
+check('zulu: day full', fillFreeRanks([zm('D', 1)], [zm('A', 1), zm('B', 2), zm('C', 3)]), []);
+
+// ── FootballSuper: a day without a pick ──
+const fsEmpty = "<div class='noaccastodaynow'>No football accumulators tips for today.</div>";
+check('footballsuper: empty day is recognised', [footballSuperHasNoTip(fsEmpty), parseFootballSuper(fsEmpty).length, footballSuperHasNoTip('<p>blocked</p>')], [true, 0, false]);
+
+// ── Vercel cron: which workflows a slot starts ──
+check('cron: morning slot also starts BetMines and FreeTips', workflowsForSlot('08', 8), ['daily-ext-tips.yml', 'daily-scrape.yml', 'daily-scrape-ft.yml']);
+check('cron: BetMines never outside its window', workflowsForSlot('08', 15), ['daily-ext-tips.yml', 'daily-scrape-ft.yml']);
+check('cron: evening slot', workflowsForSlot('18', 18), ['daily-ext-tips.yml']);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──
 const faPage = (title: string, kickoff: string) =>

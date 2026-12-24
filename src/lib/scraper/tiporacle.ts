@@ -153,9 +153,21 @@ async function fetchOraclePage(url: string): Promise<string> {
     direct = e instanceof Error ? e.message : String(e);
   }
   console.log(`  [TipOracle] direct fetch failed (${direct}) — retrying via r.jina.ai`);
-  const proxied = await fetch(`https://r.jina.ai/${url}`, { headers: { 'X-Return-Format': 'html' }, signal: AbortSignal.timeout(45_000) });
-  if (!proxied.ok) throw new Error(`TipOracle ${direct} direct, HTTP ${proxied.status} via proxy`);
-  return proxied.text();
+  // On 2026-12-21 the proxy answered 200 all day with a page without any slip, so such an answer is asked for again uncached.
+  const failures: string[] = [];
+  for (const noCache of [false, true]) {
+    try {
+      const headers: Record<string, string> = { 'X-Return-Format': 'html', ...(noCache ? { 'X-No-Cache': 'true' } : {}) };
+      const proxied = await fetch(`https://r.jina.ai/${url}`, { headers, signal: AbortSignal.timeout(45_000) });
+      const body = await proxied.text();
+      if (proxied.ok && parse(body).querySelector('article.slip')) return body;
+      const title = parse(body).querySelector('title')?.text.trim().slice(0, 80) ?? '';
+      failures.push(`HTTP ${proxied.status}, ${body.length}B, no slip, title "${title}"`);
+    } catch (e) {
+      failures.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  throw new Error(`TipOracle ${direct} direct; via proxy: ${failures.join(' | ')}`);
 }
 
 export async function scrapeOracleSlip(slip: OracleSlip): Promise<ExtScrapedTip[]> {

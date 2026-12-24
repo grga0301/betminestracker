@@ -3,11 +3,11 @@ import { ORACLE_SLIPS, scrapeOracleSlip, type ExtScrapedTip } from '../src/lib/s
 import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scraper/footyaccumulators';
 import { scrapeFootballParkToday } from '../src/lib/scraper/footballpark';
 import { scrapeBetCleverToday } from '../src/lib/scraper/betclever';
-import { scrapeZulubetToday } from '../src/lib/scraper/zulubet';
+import { fillFreeRanks, scrapeZulubetToday } from '../src/lib/scraper/zulubet';
 import { scrapeFootballSuperToday } from '../src/lib/scraper/footballsuper';
 import { scrapeFreeTipsDoubleToday } from '../src/lib/scraper/freetipsdouble';
 import { kickoffMsFrom } from '../src/lib/services/fstResultFetcher';
-import { saveExtTips, dropRecentRepeats } from '../src/lib/services/extTipService';
+import { saveExtTips, dropRecentRepeats, getStoredMatches } from '../src/lib/services/extTipService';
 
 const SOURCES: [string, () => Promise<ExtScrapedTip[]>][] = [
   ...ORACLE_SLIPS.map((s): [string, () => Promise<ExtScrapedTip[]>] => [`TipOracle/${s.path}`, () => scrapeOracleSlip(s)]),
@@ -29,7 +29,13 @@ const SOURCES: [string, () => Promise<ExtScrapedTip[]>][] = [
     },
   ],
   ['FreeTips Daily Double', scrapeFreeTipsDoubleToday],
-  ['Zulubet', scrapeZulubetToday],
+  [
+    'Zulubet',
+    async () => {
+      const tips = await scrapeZulubetToday();
+      return tips.length > 0 ? fillFreeRanks(tips, await getStoredMatches('ZULUBET', tips[0].date)) : [];
+    },
+  ],
 ];
 
 async function main() {

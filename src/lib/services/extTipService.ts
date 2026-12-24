@@ -113,6 +113,11 @@ export async function getScoredExtTips(sinceDate: string) {
   });
 }
 
+/** Matches already stored for one source and day, with their ranks. */
+export async function getStoredMatches(source: ExtSource, date: string) {
+  return prisma.extTip.findMany({ where: { source, date }, select: { homeTeam: true, awayTeam: true, rank: true } });
+}
+
 export async function getPendingExtTips() {
   return prisma.extTip.findMany({
     where: { status: 'PENDING' },

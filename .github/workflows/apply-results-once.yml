@@ -1,0 +1,25 @@
+name: Apply Results (one-off)
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete_zulu_duplicates:
+        description: 'Also delete the 9 duplicate Zulubet rows'
+        type: boolean
+        default: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsx scripts/apply-results-once.ts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DELETE_ZULU_DUPLICATES: ${{ inputs.delete_zulu_duplicates }}

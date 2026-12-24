@@ -91,5 +91,6 @@ async function fetchHtml(): Promise<{ html: string; via: string }> {
 export async function scrapeFootballParkToday(): Promise<ExtScrapedTip[]> {
   const { html, via } = await fetchHtml();
   console.log(`  (footballpark fetched via ${via})`);
+  if (html.includes('botd-empty')) console.log('  (footballpark: the site says no bet of the day is available right now)');
   return parseFootballPark(html);
 }

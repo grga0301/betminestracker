@@ -54,7 +54,7 @@ const FT_URL = 'https://www.freetips.com/betting/bet-of-the-day/';
 
 // freetips.com answers 403 to GitHub's datacenter IPs. r.jina.ai (free reader proxy) fetches it
 // from its own network and returns the raw HTML, so use it when the direct request is refused.
-async function fetchFreeTipsHtml(): Promise<string> {
+async function fetchFreeTipsHtml(retryDelaysMs = [0, 8_000, 20_000]): Promise<string> {
   const direct = await fetch(FT_URL, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
@@ -66,15 +66,28 @@ async function fetchFreeTipsHtml(): Promise<string> {
 
   console.log(`  [FT] direct fetch returned ${direct.status} — retrying via r.jina.ai`);
   // Keyless first (costs no tokens); the API key is only the fallback — fetching with it on every run used up its balance.
-  const keyless = await fetch(`https://r.jina.ai/${FT_URL}`, { headers: { 'X-Return-Format': 'html' } });
-  if (keyless.ok) return keyless.text();
+  // A refusal (401) or a page without the pick lost the tips of 2026-12-17 and 12-20, so both are asked for again.
+  const answers: string[] = [];
+  for (const [i, waitMs] of retryDelaysMs.entries()) {
+    if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+    try {
+      const headers: Record<string, string> = { 'X-Return-Format': 'html', ...(i > 0 ? { 'X-No-Cache': 'true' } : {}) };
+      const keyless = await fetch(`https://r.jina.ai/${FT_URL}`, { headers, signal: AbortSignal.timeout(45_000) });
+      const body = await keyless.text();
+      if (keyless.ok && parse(body).querySelector('.m-name')?.text.trim()) return body;
+      answers.push(keyless.ok ? 'page without a pick' : `HTTP ${keyless.status}`);
+    } catch (e) {
+      answers.push(e instanceof Error ? e.message : String(e));
+    }
+    console.log(`  [FT] keyless r.jina.ai: ${answers[answers.length - 1]}`);
+  }
 
-  console.log(`  [FT] keyless r.jina.ai answered ${keyless.status} — retrying with the API key`);
-  if (!process.env.JINA_API_KEY) throw new Error(`freetips.com returned ${direct.status}, keyless proxy ${keyless.status}`);
+  if (!process.env.JINA_API_KEY) throw new Error(`freetips.com returned ${direct.status}, keyless proxy: ${answers.join(', ')}`);
+  console.log('  [FT] retrying with the API key');
   const keyed = await fetch(`https://r.jina.ai/${FT_URL}`, {
     headers: { 'X-Return-Format': 'html', Authorization: `Bearer ${process.env.JINA_API_KEY}` },
   });
-  if (!keyed.ok) throw new Error(`freetips.com returned ${direct.status}, keyless proxy ${keyless.status}, keyed proxy ${keyed.status}`);
+  if (!keyed.ok) throw new Error(`freetips.com returned ${direct.status}, keyless proxy: ${answers.join(', ')}, keyed proxy ${keyed.status}`);
   return keyed.text();
 }
 
