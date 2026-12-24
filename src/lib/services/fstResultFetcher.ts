@@ -306,6 +306,33 @@ export function espnRegulationScore(competitors: any[], final: MatchScore, shoot
   return homeScore === null || awayScore === null ? null : { homeScore, awayScore };
 }
 
+/** Home and away team of an ESPN event; women's teams get a " W" suffix. */
+function espnTeams(event: any): { home: any; away: any; homeName: string; awayName: string } | null {
+  const competitors: any[] = event.competitions?.[0]?.competitors ?? [];
+  const home = competitors.find((c) => c.homeAway === 'home');
+  const away = competitors.find((c) => c.homeAway === 'away');
+  if (!home || !away) return null;
+  const women = ESPN_WOMEN_LEAGUES.has(String(event.uid ?? '').match(/~l:(\d+)/)?.[1] ?? '');
+  const named = (team: any): string => {
+    const name: string = team?.displayName ?? team?.name ?? '';
+    return women && !sideKey(name).includes('W') ? `${name} W` : name;
+  };
+  return { home, away, homeName: named(home.team), awayName: named(away.team) };
+}
+
+/** Every match ESPN lists for a day, whatever its status, with the exact kickoff. Empty when ESPN does not answer. */
+export async function fetchEspnFixtures(date: string): Promise<{ homeTeam: string; awayTeam: string; kickoffMs: number }[]> {
+  const json = await fetchJson(
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${date.replace(/-/g, '')}&limit=500`,
+    20_000
+  );
+  return ((json?.events ?? []) as any[]).flatMap((e) => {
+    const teams = espnTeams(e);
+    const kickoffMs = Date.parse(e.date ?? '');
+    return teams && !isNaN(kickoffMs) ? [{ homeTeam: teams.homeName, awayTeam: teams.awayName, kickoffMs }] : [];
+  });
+}
+
 export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: string, date = ''): EspnMatch | null {
   for (const event of events) {
     const competition = event.competitions?.[0];
@@ -313,18 +340,9 @@ export function findInEspnEvents(events: any[], homeTeam: string, awayTeam: stri
     const statusName: string = competition.status?.type?.name ?? '';
     if (!statusName.includes('FINAL') && !statusName.includes('FULL')) continue;
 
-    const competitors: any[] = competition.competitors ?? [];
-    const home = competitors.find((c) => c.homeAway === 'home');
-    const away = competitors.find((c) => c.homeAway === 'away');
-    if (!home || !away) continue;
-
-    const women = ESPN_WOMEN_LEAGUES.has(String(event.uid ?? '').match(/~l:(\d+)/)?.[1] ?? '');
-    const named = (team: any): string => {
-      const name: string = team?.displayName ?? team?.name ?? '';
-      return women && !sideKey(name).includes('W') ? `${name} W` : name;
-    };
-    const homeName = named(home.team);
-    const awayName = named(away.team);
+    const teams = espnTeams(event);
+    if (!teams) continue;
+    const { home, away, homeName, awayName } = teams;
     noteNameMiss(homeTeam, awayTeam, homeName, awayName, 'ESPN', date);
     if (!teamsMatch(homeName, homeTeam) || !teamsMatch(awayName, awayTeam)) continue;
 

@@ -4,6 +4,8 @@
 
 import { PrismaClient } from '@prisma/client';
 import { scrapeBetMinesDaily } from '../src/lib/scraper/betmines';
+import { correctKickoffs, fetchFixtures } from '../src/lib/scraper/betminesKickoffs';
+import { zagrebTime } from '../src/lib/scraper/footyaccumulators';
 import type { ScrapedDouble } from '../src/lib/types';
 import type { ExtLeg, ExtScrapedTip } from '../src/lib/scraper/tiporacle';
 
@@ -47,7 +49,7 @@ function riskToExtTip(risk: ScrapedDouble): ExtScrapedTip {
     league: firstSel?.league ?? '',
     market: label,
     pick: label,
-    kickoff: first.kickoffIso.slice(11, 16),
+    kickoff: zagrebTime(first.kickoffIso),
     odd: risk.totalOdds,
     confidence: null,
     sourceUrl: 'https://betmines.com/daily-bets-football',
@@ -120,6 +122,20 @@ async function saveRisk(scraped: ScrapedDouble): Promise<void> {
   console.log(`✓ Risk bet saved (${res.count} new): ${tip.market} @ ${tip.odd}`);
 }
 
+/** Replaces the kickoffs printed in the proxy's time zone by the real ones, on both tickets at once. */
+async function fixKickoffs(double: ScrapedDouble | null, risk: ScrapedDouble | null): Promise<void> {
+  const tickets = [double, risk].filter((t): t is ScrapedDouble => t !== null);
+  if (tickets.length === 0) return;
+  const result = correctKickoffs(tickets.flatMap((t) => t.selections), await fetchFixtures(tickets[0].date));
+  let from = 0;
+  for (const t of tickets) t.selections = result.selections.slice(from, (from += t.selections.length));
+  console.log(
+    `🕒 Kickoffs: ${result.found}/${result.selections.length} found in ESPN/Zulubet, page shift ${result.zoneHours ?? 'unknown'} h` +
+      (result.unsure > 0 ? `, ${result.unsure} left as printed (may be hours off)` : '')
+  );
+  for (const s of result.selections) console.log(`   ${s.kickoff} ${s.homeTeam} vs ${s.awayTeam}`);
+}
+
 async function main() {
   console.log('╔════════════════════════════════════════╗');
   console.log('║   BetMines Double + Risk - SCRAPER     ║');
@@ -148,6 +164,8 @@ async function main() {
 
     console.log('🔍 Scraping BetMines...\n');
     const { double, risk } = await scrapeBetMinesDaily();
+
+    await fixKickoffs(double, risk);
 
     let failed = false;
     if (needDouble) {

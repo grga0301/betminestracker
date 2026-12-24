@@ -10,6 +10,7 @@ import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scrap
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
 import { parseBetClever } from '../src/lib/scraper/betclever';
+import { correctKickoffs } from '../src/lib/scraper/betminesKickoffs';
 import { fillFreeRanks } from '../src/lib/scraper/zulubet';
 import { footballSuperHasNoTip, parseFootballSuper } from '../src/lib/scraper/footballsuper';
 import { workflowsForSlot } from '../src/lib/cronSlots';
@@ -155,6 +156,22 @@ check('zulu: nothing stored', fillFreeRanks([zm('A', 1), zm('B', 2)], []), [zm('
 check('zulu: stored match dropped, others take free ranks', fillFreeRanks([zm('R', 1), zm('G', 2), zm('K', 3)], [zm('G', 1)]), [zm('R', 2), zm('K', 3)]);
 check('zulu: never more than three a day', fillFreeRanks([zm('D', 1), zm('E', 2)], [zm('A', 1), zm('B', 3)]), [zm('D', 2)]);
 check('zulu: day full', fillFreeRanks([zm('D', 1)], [zm('A', 1), zm('B', 2), zm('C', 3)]), []);
+
+// ── BetMines: kickoffs are printed in the proxy's time zone ──
+const bk = (homeTeam: string, awayTeam: string, hhmm: string) => ({ homeTeam, awayTeam, kickoff: `2026-12-24T${hhmm}:00.000Z` });
+const fx = (homeTeam: string, awayTeam: string, iso: string) => ({ homeTeam, awayTeam, kickoffMs: Date.parse(iso) });
+const fixed = (sel: ReturnType<typeof bk>[], fixtures: ReturnType<typeof fx>[]) => {
+  const r = correctKickoffs(sel, fixtures);
+  return [r.selections.map((s) => s.kickoff.slice(5, 16)), r.zoneHours, r.unsure];
+};
+const goz = bk('Göztepe', 'Çorum FK', '09:00');
+const acre = bk('Hapoel Acre', 'Maccabi Ahi Nazareth', '12:00');
+check('bm: US proxy, the shift moves the unlisted match too', fixed([goz, acre], [fx('Goztepe', 'Corum FK', '2026-12-24T14:00:00Z')]), [['12-24T14:00', '12-24T17:00'], -5, 0]);
+check('bm: proxy one hour ahead', fixed([bk('Atalanta', 'Napoli', '20:45')], [fx('Atalanta', 'Napoli', '2026-12-24T19:45:00Z')]), [['12-24T19:45'], 1, 0]);
+check('bm: late match lands on the next UTC day', fixed([bk('Atalanta', 'Napoli', '21:00')], [fx('Atalanta', 'Napoli', '2026-12-25T02:00:00Z')]), [['12-25T02:00'], -5, 0]);
+check('bm: found matches disagree, the unlisted one is left alone', fixed([bk('Atalanta', 'Napoli', '12:00'), bk('Roma', 'Lazio', '12:00'), acre], [fx('Atalanta', 'Napoli', '2026-12-24T19:45:00Z'), fx('Roma', 'Lazio', '2026-12-24T16:30:00Z')]), [['12-24T19:45', '12-24T16:30', '12-24T12:00'], null, 1]);
+check('bm: nothing listed, nothing changed', fixed([goz], []), [['12-24T09:00'], null, 1]);
+check("bm: the women's match does not time the men's", fixed([bk('Juventus', 'Roma', '12:00')], [fx('Juventus W', 'Roma W', '2026-12-24T14:00:00Z')]), [['12-24T12:00'], null, 1]);
 
 // ── FootballSuper: a day without a pick ──
 const fsEmpty = "<div class='noaccastodaynow'>No football accumulators tips for today.</div>";

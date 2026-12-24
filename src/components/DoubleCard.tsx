@@ -21,7 +21,7 @@ function formatDate(dateStr: string): string {
 function formatKickoff(iso: string): string {
   try {
     const d = new Date(iso);
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zagreb' });
   } catch {
     return iso;
   }

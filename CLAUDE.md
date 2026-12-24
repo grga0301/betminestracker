@@ -73,6 +73,7 @@ Cascade in `fetchScoreFromSportsDB` (`fstResultFetcher.ts`): Zulubet lists → E
 Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 30 min 09–23 UTC and hourly overnight, staggered by minute, with `concurrency` so runs never overlap (before, twice a day made results wait up to 12 h). Scrape workflows: `daily-scrape-fst/-ft` twice a day, `daily-scrape` (BetMines) at 01:17/02:47/05:23/08:41 UTC, `daily-ext-tips` also scrapes. `keepalive.yml` makes a monthly empty commit so GitHub doesn't disable the schedules. `backfill-zulu` is a manual one-off (idempotent).
 
 **Gotchas that already bit us**
+- **BetMines kickoffs** are printed in the time zone of the Scrape.do proxy (+1/+2 h on most days, 4–8 h early on a few). Since 2026-12-24 `betminesKickoffs.ts` takes the real time from ESPN/Zulubet and applies the shift to the unlisted matches; the scrape log prints it (`🕒 Kickoffs`). Rows stored before that keep the wrong times (results are not affected).
 - **Missing days, checked 2026-12-24** (a gap is not always our fault; check the page itself first):
   - FootballSuper and FootballPark 12-23/24: the sites published nothing (`noaccastodaynow` "No football accumulators tips for today" / `botd-empty` "No bet of the day available right now"). Now logged as such, not as a failure; the amber banner still lists them.
   - FootyAccumulators 12-23/24: the next published pick was for 12-26.

@@ -8,7 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
 import { evaluateDouble } from '../src/lib/services/resultEvaluator';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
-import { checkAgainstExtraTime, fetchScoreFromSportsDB, teamsMatch } from '../src/lib/services/fstResultFetcher';
+import { MATCH_DURATION_MS, checkAgainstExtraTime, fetchScoreFromSportsDB, teamsMatch } from '../src/lib/services/fstResultFetcher';
 
 type DailyResult = { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number };
 
@@ -57,10 +57,10 @@ async function main() {
           continue;
         }
 
-        // Skip if kickoff + 110 min hasn't passed yet (match still in progress)
+        // Skip until the match can be over (now that kickoffs are exact, 110 min would still fall into stoppage time)
         if (sel.kickoff) {
           const kickoffMs = new Date(sel.kickoff).getTime();
-          const matchEndMs = kickoffMs + 110 * 60 * 1000;
+          const matchEndMs = kickoffMs + MATCH_DURATION_MS;
           if (Date.now() < matchEndMs) {
             const minsLeft = Math.ceil((matchEndMs - Date.now()) / 60000);
             console.log(`  ⏳ ${sel.homeTeam} vs ${sel.awayTeam} — match not finished yet (~${minsLeft} min left)`);
