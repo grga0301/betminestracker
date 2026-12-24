@@ -17,6 +17,7 @@ const SAME: [string, string][] = [
   ['Fortuna Köln', 'Fortuna Köln'], ['CS U Craiova', 'Universitatea Craiova'], ['CS U Craiova', 'Univ. Craiova'],
   ['CS Universitatea Craiova', 'Universitatea Craiova'],
   ['Gualberto Villarroel SJ', 'GV San José'], ['Gualberto Villarroel San Jose', 'GV San Jose'],
+  ['Sebat Genclikspor', 'Sebatspor'], ['Sebat Genclikspor', 'Sebat Spor Kulübü'], ['Sebat Gençlikspor', 'Sebat Genclikspor'],
 ];
 
 // Must NOT match: different clubs that share a word, a prefix or a similar spelling (every one of these was a real false positive).
@@ -34,6 +35,7 @@ const DIFFERENT: [string, string][] = [
   ['CS U Craiova', 'FC U Craiova 1948'], ['Universitatea Craiova', 'Universitatea Cluj'],
   ['Gualberto Villarroel SJ', 'San Jose'], ['GV San José', 'San Jose'], ['GV San José', 'Club San José'],
   ['Gualberto Villarroel SJ', 'San Jose Earthquakes'], ['Gualberto Villarroel SJ', 'Villarreal'],
+  ['Sebat Genclikspor', 'Trabzonspor'], ['Sebat Genclikspor', 'Kayserispor'], ['Sebat Genclikspor', 'Sebat Genclikspor U19'],
 ];
 
 let bad = 0;

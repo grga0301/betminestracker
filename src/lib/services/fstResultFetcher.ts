@@ -40,6 +40,9 @@ const TEAM_ALIASES: Record<string, string> = {
   // "Gualberto Villarroel SJ" (FootballPark) = "GV San José" (ESPN), Bolivia.
   gualbertovillarroelsj: 'gvsanjose',
   gualbertovillarroelsanjose: 'gvsanjose',
+  // "Sebat Genclikspor" (FreeTips, Zulubet) = "Sebatspor" (TheSportsDB) = "Sebat Spor Kulübü" (SportsAPIPro), Turkey.
+  sebatspor: 'sebatgenclikspor',
+  sebatsporkulubu: 'sebatgenclikspor',
 };
 
 // Club-name filler words that differ between sources ("Celta de Vigo" vs "Celta Vigo").
