@@ -146,12 +146,12 @@ export async function scrapeFstBetOfTheDay(): Promise<ScrapedFstTip | null> {
     return null;
   }
 
-  // Kickoff — FreeSuperTips uses UK time (GMT/BST), we display in CET (+2h)
+  // Kickoff — FreeSuperTips uses UK time, ours is always one hour ahead of it
   const rawKickoff = leg.querySelector('time')?.text.trim() ?? '';
   const kickoff = (() => {
     const m = rawKickoff.match(/(\d{1,2}):(\d{2})/);
     if (!m) return rawKickoff;
-    const h = (parseInt(m[1]) + 2) % 24;
+    const h = (parseInt(m[1]) + 1) % 24;
     return `${String(h).padStart(2, '0')}:${m[2]}`;
   })();
 

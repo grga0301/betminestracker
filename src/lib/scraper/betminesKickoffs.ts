@@ -44,12 +44,21 @@ export function correctKickoffs<T extends Selection>(selections: T[], fixtures: 
   return { selections: corrected, found: known.length, zoneHours: zone === null ? null : zone / (60 * MINUTE), unsure };
 }
 
-/** Matches of the day and its neighbours (a late kickoff can fall on the next UTC day). A source that fails is left out. */
-export async function fetchFixtures(date: string): Promise<Fixture[]> {
+/** Kickoff of the next meeting of the two teams from `fromMs` on, or null when no list has it. */
+export function findKickoff(homeTeam: string, awayTeam: string, fixtures: Fixture[], fromMs: number): number | null {
+  const times = fixtures
+    .filter((f) => f.kickoffMs >= fromMs && teamsMatch(f.homeTeam, homeTeam) && teamsMatch(f.awayTeam, awayTeam))
+    .map((f) => f.kickoffMs);
+  return times.length > 0 ? Math.min(...times) : null;
+}
+
+/** Matches of the day and the next `daysAhead` ones (a late kickoff can fall on the next UTC day). A failed source is left out. */
+export async function fetchFixtures(date: string, daysAhead = 1): Promise<Fixture[]> {
   const day = (offset: number) => new Date(Date.parse(date) + offset * 864e5).toISOString().slice(0, 10);
+  const days = Array.from({ length: daysAhead + 1 }, (_, i) => day(i));
   const lists = await Promise.all([
-    ...[day(0), day(1)].map((d) => fetchEspnFixtures(d)),
-    ...[day(0), day(1)].map((d) =>
+    ...days.map((d) => fetchEspnFixtures(d)),
+    ...days.map((d) =>
       fetchZulubetDay(d)
         .then((rows) => rows.map((r) => ({ homeTeam: r.homeTeam, awayTeam: r.awayTeam, kickoffMs: Date.parse(r.kickoffIso) })))
         .catch(() => [] as Fixture[])

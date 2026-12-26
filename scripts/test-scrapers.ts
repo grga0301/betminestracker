@@ -10,7 +10,7 @@ import { FA_CATEGORIES, scrapeFootyAccumulatorsCategory } from '../src/lib/scrap
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { ORACLE_SLIPS, mapOracleCode, parseOracleSlip } from '../src/lib/scraper/tiporacle';
 import { parseBetClever } from '../src/lib/scraper/betclever';
-import { correctKickoffs } from '../src/lib/scraper/betminesKickoffs';
+import { correctKickoffs, findKickoff } from '../src/lib/scraper/betminesKickoffs';
 import { fillFreeRanks } from '../src/lib/scraper/zulubet';
 import { footballSuperHasNoTip, parseFootballSuper } from '../src/lib/scraper/footballsuper';
 import { workflowsForSlot } from '../src/lib/cronSlots';
@@ -172,6 +172,12 @@ check('bm: late match lands on the next UTC day', fixed([bk('Atalanta', 'Napoli'
 check('bm: found matches disagree, the unlisted one is left alone', fixed([bk('Atalanta', 'Napoli', '12:00'), bk('Roma', 'Lazio', '12:00'), acre], [fx('Atalanta', 'Napoli', '2026-12-24T19:45:00Z'), fx('Roma', 'Lazio', '2026-12-24T16:30:00Z')]), [['12-24T19:45', '12-24T16:30', '12-24T12:00'], null, 1]);
 check('bm: nothing listed, nothing changed', fixed([goz], []), [['12-24T09:00'], null, 1]);
 check("bm: the women's match does not time the men's", fixed([bk('Juventus', 'Roma', '12:00')], [fx('Juventus W', 'Roma W', '2026-12-24T14:00:00Z')]), [['12-24T12:00'], null, 1]);
+
+// ── FreeSuperTips: the card has no date, the match may be days ahead ──
+const stoke = [fx('Stoke City', 'Wrexham', '2026-12-26T15:00:00Z'), fx('Wrexham', 'Stoke City', '2026-12-25T15:00:00Z')];
+check('fst: match two days ahead', findKickoff('Stoke City', 'Wrexham', stoke, Date.parse('2026-12-24')), Date.parse('2026-12-26T15:00:00Z'));
+check('fst: an earlier meeting is ignored', findKickoff('Stoke City', 'Wrexham', stoke, Date.parse('2026-12-27')), null);
+check('fst: unknown match', findKickoff('Stoke City', 'Derby', stoke, Date.parse('2026-12-24')), null);
 
 // ── FootballSuper: a day without a pick ──
 const fsEmpty = "<div class='noaccastodaynow'>No football accumulators tips for today.</div>";
