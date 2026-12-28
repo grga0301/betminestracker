@@ -110,7 +110,8 @@ Resolve workflows (`daily-resolve`, `-fst`, `-ft`, `daily-ext-tips`) run every 3
 ## Data caveats
 - Zulubet history (35 days, 105 picks, 58.1 % win, avg odd 1.82, +5.56u) was **backfilled** by applying the pick rule to finished days. Live picks only see not-yet-started matches and are "first seen sticks". Zulubet odds are market averages, not one bookmaker's price.
 - A few early FootyAccumulators rows were saved after kickoff (Gillingham–Newport 2026-10-03, Rep. Ireland–Israel 2026-10-04); the scraper now only stores tickets whose first match hasn't started. Treat those rows as unreliable.
-- Tip times are shown in Europe/Zagreb except FootballPark (as published).
+- Tip times are stored and shown in Europe/Zagreb for every source (UK-time sites are converted by `src/lib/clock.ts`; older rows by migration 20261228000004); `date` is the UTC day, so a "00:30" kickoff is the night after it (`kickoffMsFrom`). Exception: the retired `TIPORACLE` rows are UTC.
+- The Scrape/Resolve buttons need the `ADMIN_PASSWORD` login (`src/lib/adminGuard.ts`).
 
 ## Commands
 ```

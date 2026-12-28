@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
+import { refuseVisitor } from '@/lib/adminGuard';
 import { scrapeFtBetOfTheDay } from '@/lib/scraper/freetips';
 import { saveFtTip } from '@/lib/services/ftService';
 
 export async function POST() {
+  const refused = await refuseVisitor();
+  if (refused) return refused;
+
   try {
     const tip = await scrapeFtBetOfTheDay();
     const { saved, alreadyExists } = await saveFtTip(tip);

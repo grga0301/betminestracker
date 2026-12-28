@@ -1,6 +1,7 @@
 // src/lib/scraper/footballpark.ts
 // footballpark.com publishes one "Bet of the Day" (usually a 1X2 pick) with odds in a server-rendered card.
 
+import { ukToZagreb } from '../clock';
 import { parse } from 'node-html-parser';
 import type { ExtScrapedTip } from './tiporacle';
 import { noteNothingPublished } from './nothingPublished';
@@ -32,7 +33,7 @@ export function parseFootballPark(html: string): ExtScrapedTip[] {
       league,
       market: pick,
       pick,
-      kickoff: m[4],
+      kickoff: ukToZagreb(m[4]),
       odd,
       confidence: isNaN(conf) ? null : Math.round(conf),
       sourceUrl: URL,

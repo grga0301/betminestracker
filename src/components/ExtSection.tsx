@@ -6,6 +6,7 @@ import { StatusBadge } from './StatusBadge';
 import { EntryBadge } from './EntryBadge';
 import { ALERT_STREAK } from '@/lib/streak';
 import { ViewMoreButton, PREVIEW_LIMIT } from './ViewMoreButton';
+import { LoadError } from './LoadError';
 
 interface Props {
   source: ExtSource;
@@ -23,13 +24,14 @@ export function ExtSection({ source, title, blurb }: Props) {
   const [tips, setTips] = useState<ExtTipRecord[]>([]);
   const [stats, setStats] = useState<ExtStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     fetch(`/api/ext/tips?source=${source}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => { setTips(d.tips ?? []); setStats(d.stats ?? null); })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, [source]);
 
@@ -95,7 +97,9 @@ export function ExtSection({ source, title, blurb }: Props) {
         </div>
       )}
 
-      {!loading && tips.length === 0 && (
+      {!loading && loadFailed && <LoadError />}
+
+      {!loading && !loadFailed && tips.length === 0 && (
         <div className="text-center py-10 border border-dashed border-[var(--border)] rounded-xl">
           <p className="text-[var(--chalk-dim)] text-sm">No tips yet — the hourly job fills this in.</p>
         </div>

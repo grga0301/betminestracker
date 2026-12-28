@@ -1,10 +1,14 @@
 // src/app/api/fst/scrape/route.ts
 // Runs directly on Vercel (no Playwright = no GitHub Actions needed)
 import { NextResponse } from 'next/server';
+import { refuseVisitor } from '@/lib/adminGuard';
 import { scrapeFstBetOfTheDay } from '@/lib/scraper/freesupertips';
 import { saveFstTip } from '@/lib/services/fstService';
 
 export async function POST() {
+  const refused = await refuseVisitor();
+  if (refused) return refused;
+
   try {
     const tip = await scrapeFstBetOfTheDay();
 

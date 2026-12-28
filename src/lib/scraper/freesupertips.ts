@@ -1,5 +1,6 @@
 // src/lib/scraper/freesupertips.ts
 // Uses fetch + HTML parser — no Playwright needed (WordPress SSR page)
+import { ukToZagreb } from '../clock';
 import { parse, HTMLElement } from 'node-html-parser';
 
 export interface ScrapedFstTip {
@@ -160,12 +161,7 @@ export async function scrapeFstBetOfTheDay(): Promise<ScrapedFstTip | null> {
 
   // Kickoff — FreeSuperTips uses UK time, ours is always one hour ahead of it
   const rawKickoff = leg.querySelector('time')?.text.trim() ?? '';
-  const kickoff = (() => {
-    const m = rawKickoff.match(/(\d{1,2}):(\d{2})/);
-    if (!m) return rawKickoff;
-    const h = (parseInt(m[1]) + 1) % 24;
-    return `${String(h).padStart(2, '0')}:${m[2]}`;
-  })();
+  const kickoff = ukToZagreb(rawKickoff);
 
   // Pick and opponent
   const pick = leg.querySelector('.Leg__win')?.text.trim() ?? '';

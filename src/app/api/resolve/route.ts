@@ -1,11 +1,15 @@
 // src/app/api/resolve/route.ts
 
 import { NextResponse } from 'next/server';
+import { refuseVisitor } from '@/lib/adminGuard';
 
 const GITHUB_OWNER = 'grga0301';
 const GITHUB_REPO = 'betminestracker';
 
 export async function POST() {
+  const refused = await refuseVisitor();
+  if (refused) return refused;
+
   const token = process.env.GITHUB_PAT;
 
   if (!token) {

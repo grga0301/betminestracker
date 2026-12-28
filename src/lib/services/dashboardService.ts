@@ -68,6 +68,7 @@ function trailingRun<T>(items: T[]): { value: T | null; n: number } {
 }
 
 export function summarize(key: string, label: string, tips: NormTip[], today = new Date()): SourceSummary {
+  // Stable: tips of one day keep the order they came in (see getDashboard).
   const sorted = [...tips].sort((a, b) => a.date.localeCompare(b.date));
   const resolved = sorted.filter((t) => t.status === 'WIN' || t.status === 'LOSS');
   const wins = resolved.filter((t) => t.status === 'WIN').length;
@@ -77,7 +78,6 @@ export function summarize(key: string, label: string, tips: NormTip[], today = n
   const results = resolved.map((t) => t.status as 'WIN' | 'LOSS');
   const days = dayOutcomes(resolved);
   const tr = trailingRun(results);
-  const trDays = trailingRun(days);
 
   let running = 0;
   const curve = resolved.map((t) => (running += t.status === 'WIN' ? t.odd - 1 : -1));
@@ -100,7 +100,7 @@ export function summarize(key: string, label: string, tips: NormTip[], today = n
     currentStreak: {
       type: tr.value ?? 'NONE',
       tickets: tr.n,
-      days: tr.value === 'LOSS' || tr.value === 'WIN' ? trDays.n : 0,
+      days: new Set(resolved.slice(resolved.length - tr.n).map((t) => t.date)).size, // days the run itself spans
     },
     longestLossTickets: longestRun(results, 'LOSS'),
     longestLossDays: longestRun(days, 'LOSS'),
@@ -122,7 +122,12 @@ export async function getDashboard(): Promise<SourceSummary[]> {
     prisma.betDouble.findMany({ select: { date: true, status: true, totalOdds: true } }),
     prisma.fstTip.findMany({ select: { date: true, status: true, odd: true } }),
     prisma.ftTip.findMany({ select: { date: true, status: true, odd: true } }),
-    prisma.extTip.findMany({ select: { source: true, date: true, status: true, odd: true } }),
+    // Up to three tips a day: a fixed order (the reverse of what the lists show), or the streak and its Telegram alert would
+    // depend on which row was updated last.
+    prisma.extTip.findMany({
+      select: { source: true, date: true, status: true, odd: true },
+      orderBy: [{ date: 'asc' }, { rank: 'desc' }],
+    }),
   ]);
 
   const norm = <T extends { date: string; status: string }>(rows: T[], odd: (r: T) => number): NormTip[] =>

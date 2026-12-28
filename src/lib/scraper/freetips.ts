@@ -1,3 +1,4 @@
+import { ukToZagreb } from '../clock';
 import { parse } from 'node-html-parser';
 
 function mapMarket(rawMarket: string, pick: string): string {
@@ -133,7 +134,7 @@ export async function scrapeFtBetOfTheDay(): Promise<FtScrapedTip> {
   // Kickoff: .betacctime — extract HH:MM
   const betaccText = root.querySelector('.betacctime')?.text.trim() ?? '';
   const timeMatch = betaccText.match(/(\d{1,2}:\d{2})/);
-  const kickoff = timeMatch ? timeMatch[1] : '';
+  const kickoff = timeMatch ? ukToZagreb(timeMatch[1]) : ''; // printed in UK time
 
   // Use the match's own date (data-bettime="2026/10/15 05:45:00 PM"), not "today": when the site hasn't yet
   // swapped in the new pick, today's date would store yesterday's match again as a duplicate that never resolves.

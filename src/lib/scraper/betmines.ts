@@ -83,6 +83,14 @@ function resolveMarket(marketLabel: string, pick: string): { market: string; lin
   return { market: marketLabel || pick, line: null };
 }
 
+/** What could not be read from a match row, or null. Such a ticket is reported and typed in by hand, never filled with a guess. */
+export function missingPart(s: { homeTeam: string; awayTeam: string; marketLabel: string; pick: string; odd: number | null }): string | null {
+  const match = `${s.homeTeam} vs ${s.awayTeam}`;
+  if (s.odd === null) return `no odds for ${match}`;
+  const btts = /btts|both teams/i.test(s.marketLabel); // without its Yes/No it would be read as Yes
+  return !resolveMarket(s.marketLabel, s.pick).market || (btts && !s.pick.trim()) ? `no bet for ${match}` : null;
+}
+
 function looksLikeBetMines(html: string): boolean {
   return !/Just a moment|unable to access betmines/i.test(html) && html.includes('daily-bet-fixture');
 }
@@ -212,7 +220,7 @@ async function extractSection(page: Page, kind: DailyKind): Promise<ScrapedDoubl
           .map((l) => l.trim())
           .filter((l) => l && l !== homeTeam && l !== awayTeam);
 
-        let odd = 1.5;
+        let odd: number | null = null;
         for (let i = lines.length - 1; i >= 0; i--) {
           const n = parseFloat(lines[i]);
           if (!isNaN(n) && lines[i].includes('.') && n >= 1.0 && n <= 50) {
@@ -232,7 +240,7 @@ async function extractSection(page: Page, kind: DailyKind): Promise<ScrapedDoubl
       });
     }).filter(Boolean) as Array<{
       homeTeam: string; awayTeam: string; league: string;
-      kickoffRaw: string; marketLabel: string; pick: string; odd: number;
+      kickoffRaw: string; marketLabel: string; pick: string; odd: number | null;
     }>;
 
     return { selections, totalOdds };
@@ -248,6 +256,12 @@ async function extractSection(page: Page, kind: DailyKind): Promise<ScrapedDoubl
     return null;
   }
 
+  const unreadable = raw.selections.map(missingPart).find(Boolean);
+  if (unreadable) {
+    console.error(`[Scraper] ${kind}: ${unreadable} (layout changed?). Nothing saved.`);
+    return null;
+  }
+
   let totalOdds = raw.totalOdds;
   const selections: ScrapedSelection[] = raw.selections.map((s) => {
     const { market, line } = resolveMarket(s.marketLabel, s.pick);
@@ -256,7 +270,7 @@ async function extractSection(page: Page, kind: DailyKind): Promise<ScrapedDoubl
       awayTeam: s.awayTeam,
       market,
       line,
-      odd: s.odd,
+      odd: s.odd!, // checked by missingPart
       league: s.league,
       country: extractCountry(s.league),
       kickoff: s.kickoffRaw ? parseKickoffISO(s.kickoffRaw) : new Date().toISOString(),

@@ -6,6 +6,7 @@
 // The page carries no date ("Today"), so the tip is stored under the day it was fetched. The scrape script
 // drops a tip whose match was already stored in the last days (the site may still show yesterday's pick).
 
+import { ukToZagreb } from '../clock';
 import { parse } from 'node-html-parser';
 import type { ExtScrapedTip } from './tiporacle';
 import { noteNothingPublished } from './nothingPublished';
@@ -27,7 +28,7 @@ export function parseFootballSuper(html: string, today = new Date().toISOString(
   const pick = root.querySelector('.checktipcss')?.text.trim() ?? '';
   const matchText = root.querySelector('.checkeventcss a.gamelink')?.text.trim() ?? '';
   const odd = parseFloat((root.querySelector('.totlasdivs')?.text ?? '').replace(/[^\d.]/g, ''));
-  const kickoff = root.querySelector('.checktimesees')?.text.trim() ?? '';
+  const kickoff = ukToZagreb(root.querySelector('.checktimesees')?.text.trim() ?? '');
   const league = root.querySelector('.checkleaguecss')?.text.trim() ?? '';
 
   const teams = matchText.split(/\s+v(?:s\.?)?\s+/i).map((t) => t.trim());

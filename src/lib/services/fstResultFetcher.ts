@@ -4,6 +4,7 @@
 // Two rules hold for every source here: a result is taken only from the same side of a club (first team / youth / reserves /
 // women, see teamSides.ts) and only from the same home/away order — a "swapped" pairing is another fixture.
 
+import { zagrebToUtc } from '../manualTip';
 import { sideKey } from './teamSides';
 
 // Compact names that sources spell very differently.
@@ -538,9 +539,15 @@ async function fetchFromSofaScore(homeTeam: string, awayTeam: string, date: stri
  * Kickoff (ms) from a tip date + "HH:MM". The clock time is read as UTC on purpose: the sources publish local times (UTC+1/+2),
  * so this is later than the real kickoff, which keeps the "match is over" estimate on the safe side.
  */
+/**
+ * Kickoff of a stored tip: `date` is the match's UTC day, `hhmm` the Zagreb clock. A late match is past midnight in Zagreb
+ * ("00:30" on the 7th = 23:30 UTC on the 7th), so its clock belongs to the next Zagreb day.
+ */
 export function kickoffMsFrom(date: string, hhmm?: string | null): number | undefined {
   const m = (hhmm ?? '').match(/^(\d{1,2}):(\d{2})/);
-  return m ? Date.parse(`${date}T${m[1].padStart(2, '0')}:${m[2]}:00Z`) : undefined;
+  if (!m) return undefined;
+  const ms = zagrebToUtc(`${date}T${m[1].padStart(2, '0')}:${m[2]}`);
+  return ms < Date.parse(date) ? ms + 864e5 : ms;
 }
 
 export const MATCH_DURATION_MS = 2.5 * 3600 * 1000;

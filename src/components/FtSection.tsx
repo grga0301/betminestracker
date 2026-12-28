@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import type { FtTipRecord, FtStats } from '@/lib/services/ftService';
 import { FtCard } from './FtCard';
 import { ViewMoreButton, PREVIEW_LIMIT } from './ViewMoreButton';
+import { LoadError } from './LoadError';
 
 const DEFAULT_STATS: FtStats = {
   total: 0, wins: 0, losses: 0, pending: 0,
@@ -14,6 +15,7 @@ export function FtSection() {
   const [tips, setTips] = useState<FtTipRecord[]>([]);
   const [stats, setStats] = useState<FtStats>(DEFAULT_STATS);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [scrapingFt, setScrapingFt] = useState(false);
   const [resolvingFt, setResolvingFt] = useState(false);
@@ -25,9 +27,10 @@ export function FtSection() {
       if (!res.ok) throw new Error('fetch failed');
       const data = await res.json();
       setTips(data.tips ?? []);
+      setLoadFailed(false);
       setStats(data.stats ?? DEFAULT_STATS);
     } catch {
-      // silently fail
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -154,7 +157,9 @@ export function FtSection() {
         </div>
       )}
 
-      {!loading && tips.length === 0 && (
+      {!loading && loadFailed && <LoadError />}
+
+      {!loading && !loadFailed && tips.length === 0 && (
         <div className="text-center py-10 border border-dashed border-[var(--border)] rounded-xl">
           <div className="text-2xl mb-2">🎯</div>
           <p className="text-[var(--chalk-dim)] text-sm">No FT tips yet.</p>

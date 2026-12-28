@@ -23,7 +23,7 @@ const SOURCES: Source[] = [
     'FootballSuper',
     'FOOTBALLSUPER',
     async () => {
-      // Store only picks whose match has not started yet (clock read as UTC: UK time, at most 1 h off).
+      // Store only picks whose match has not started yet.
       const upcoming = (await scrapeFootballSuperToday()).filter((t) => {
         const ko = kickoffMsFrom(t.date, t.kickoff);
         if (ko !== undefined && ko <= Date.now()) console.log(`  (skipping ${t.homeTeam} vs ${t.awayTeam}: kickoff ${t.kickoff} has passed)`);
