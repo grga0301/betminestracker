@@ -154,15 +154,16 @@ export async function getScrapeAlert(token: string) {
 /** Stores a typed-in tip. false = a tip for that day (or the same match) is already stored. Throws ManualInputError. */
 export async function saveManualTip(alert: { id: number; source: string; date: string }, input: ManualInput): Promise<boolean> {
   const built = buildManualTip(alert.source, alert.date, input);
+  const entry = built.firstKickoffMs > Date.now() ? 'MANUAL' : 'MANUAL_LATE';
   let saved: boolean;
-  if (built.kind === 'betmines') saved = (await saveDouble(built.double)) !== null;
-  else if (built.kind === 'fst') saved = (await saveFstTip(built.tip)).saved;
-  else if (built.kind === 'ft') saved = (await saveFtTip(built.tip)).saved;
+  if (built.kind === 'betmines') saved = (await saveDouble(built.double, entry)) !== null;
+  else if (built.kind === 'fst') saved = (await saveFstTip(built.tip, entry)).saved;
+  else if (built.kind === 'ft') saved = (await saveFtTip(built.tip, entry)).saved;
   else {
     const tips = alert.source === 'ZULUBET'
       ? fillFreeRanks(built.tips, await getStoredMatches('ZULUBET', built.tips[0].date))
       : built.tips;
-    saved = tips.length > 0 && (await saveExtTips(tips)) > 0;
+    saved = tips.length > 0 && (await saveExtTips(tips, entry)) > 0;
   }
   if (saved) await prisma.scrapeAlert.update({ where: { id: alert.id }, data: { filledAt: new Date() } });
   return saved;

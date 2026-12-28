@@ -2,11 +2,12 @@
 import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import {
-  getLostTicketsWithOpenLegs, getPendingExtTips, getScoredExtTips, updateExtTipResult, updateExtTipLegs,
+  getLostTicketsWithOpenLegs, getPendingExtTips, getScoredExtTips, saveFoundLegs, updateExtTipResult,
 } from '../src/lib/services/extTipService';
 import { evaluateExtMarket, isHandicapMarket } from '../src/lib/services/extTipEvaluator';
 import { fetchZulubetScore } from '../src/lib/scraper/zulubet';
-import { fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
+import { fetchScoreFromSportsDB, matchCanBeOver } from '../src/lib/services/fstResultFetcher';
+import { matchTime } from '../src/lib/matchTime';
 import { sameSide } from '../src/lib/services/teamSides';
 import { evaluateWithGemini } from '../src/lib/services/geminiEvaluator';
 import type { ExtLeg } from '../src/lib/scraper/tiporacle';
@@ -71,38 +72,34 @@ async function main() {
   const scored = await getScoredExtTips(cutoff);
 
   for (const tip of pending) {
-    if (tip.date < cutoff) continue;
+    const { date, kickoffMs } = matchTime(tip);
+    if (tip.date < cutoff && date < cutoff) continue;
     console.log(`─── ${tip.source} ${tip.date}: ${tip.homeTeam} vs ${tip.awayTeam} | ${tip.market}`);
 
     // Multi-match ticket: LOSS as soon as one leg loses, WIN only when every leg has won.
     if (tip.legs) {
       const legs = await resolveLegs(JSON.parse(tip.legs) as ExtLeg[]);
-      const status = legs.some((l) => l.status === 'LOSS')
-        ? 'LOSS'
-        : legs.every((l) => l.status === 'WIN')
-        ? 'WIN'
-        : 'PENDING';
-      await updateExtTipLegs(tip.id, status, legs);
+      const status = await saveFoundLegs(tip.id, legs);
       const done = legs.filter((l) => l.status !== 'PENDING').length;
       console.log(`  ${status === 'WIN' ? '🟢' : status === 'LOSS' ? '🔴' : '⏳'} ${status} (${done}/${legs.length} legs settled)\n`);
       continue;
     }
 
     // Before the tipped match can be over there is nothing to look up (see matchCanBeOver).
-    if (!matchCanBeOver(tip.date, kickoffMsFrom(tip.date, tip.kickoff))) {
+    if (!matchCanBeOver(date, kickoffMs)) {
       console.log('  ⏳ match not over yet — keeping PENDING\n');
       continue;
     }
 
     // Zulubet tips are settled from Zulubet's own result pages first (covers small leagues), then the cascade.
-    let score = tip.source === 'ZULUBET' ? await fetchZulubetScore(tip.homeTeam, tip.awayTeam, tip.date) : null;
+    let score = tip.source === 'ZULUBET' ? await fetchZulubetScore(tip.homeTeam, tip.awayTeam, date) : null;
     // Same match already settled under another source (names spelled differently there)?
-    const known = scored.find((t) => t.date === tip.date && sameTeam(t.homeTeam, tip.homeTeam) && sameTeam(t.awayTeam, tip.awayTeam));
+    const known = scored.find((t) => t.date === date && sameTeam(t.homeTeam, tip.homeTeam) && sameTeam(t.awayTeam, tip.awayTeam));
     if (!score && known) {
       console.log('  [Fetch] reused score from another source');
       score = { homeScore: known.homeScore!, awayScore: known.awayScore! };
     }
-    score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, tip.date, kickoffMsFrom(tip.date, tip.kickoff));
+    score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, date, kickoffMs);
     if (!score) {
       console.log('  ⏳ no final score yet — keeping PENDING\n');
       continue;
@@ -130,7 +127,7 @@ async function fillLostTickets(cutoff: string) {
     if (!over) continue;
     console.log(`─── ${tip.source} ${tip.date} (lost, matches without a result)`);
     const legs = await resolveLegs(before, true);
-    if (legs.some((l, i) => l.status !== before[i].status)) await updateExtTipLegs(tip.id, 'LOSS', legs);
+    if (legs.some((l, i) => l.status !== before[i].status)) await saveFoundLegs(tip.id, legs);
   }
 }
 

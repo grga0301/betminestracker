@@ -101,11 +101,13 @@ export interface FixedTip {
   odd: number;
 }
 
-export type ManualTip =
+/** `firstKickoffMs`: whether the tip was typed in before or after its (first) match started. */
+export type ManualTip = { firstKickoffMs: number } & (
   | { kind: 'betmines'; double: ScrapedDouble }
   | { kind: 'fst'; tip: FixedTip }
   | { kind: 'ft'; tip: FixedTip }
-  | { kind: 'ext'; tips: ExtScrapedTip[] };
+  | { kind: 'ext'; tips: ExtScrapedTip[] }
+);
 
 /** A mistake in what was typed in; the message is shown to the user. */
 export class ManualInputError extends Error {}
@@ -175,9 +177,12 @@ export function buildManualTip(source: string, date: string, input: ManualInput)
     return { homeTeam, awayTeam, market, iso: new Date(ms).toISOString(), clock: m.kickoff.slice(11, 16), odd, listed: listed.has(market) };
   });
 
+  const firstKickoffMs = Math.min(...matches.map((m) => Date.parse(m.iso)));
+
   if (source === 'BETMINES') {
     const product = Math.round(matches.reduce((a, m) => a * m.odd, 1) * 100) / 100;
     return {
+      firstKickoffMs,
       kind: 'betmines',
       double: {
         date, // like the scraper: the day of the double, not of its first match
@@ -199,6 +204,7 @@ export function buildManualTip(source: string, date: string, input: ManualInput)
   if (source === 'FST' || source === 'FT') {
     const m = matches[0];
     return {
+      firstKickoffMs,
       kind: source === 'FST' ? 'fst' : 'ft',
       tip: {
         date: m.iso.slice(0, 10),
@@ -216,6 +222,7 @@ export function buildManualTip(source: string, date: string, input: ManualInput)
   const base = { source: source as ExtSourceKey, league: '', confidence: null, sourceUrl: cfg.url };
   if (cfg.shape !== 'ticket') {
     return {
+      firstKickoffMs,
       kind: 'ext',
       tips: matches.map((m, i) => ({
         ...base,
@@ -243,6 +250,7 @@ export function buildManualTip(source: string, date: string, input: ManualInput)
   }));
   const label = `${legs.length}-fold: ${[...new Set(legs.map((l) => l.market))].join(' / ')}`;
   return {
+    firstKickoffMs,
     kind: 'ext',
     tips: [
       {

@@ -3,12 +3,15 @@
 
 import { prisma } from '../db/prisma';
 import type { ExtLeg, ExtScrapedTip } from '../scraper/tiporacle';
+import { mergeLegs, ticketResult } from '../ticketLegs';
+import type { TipEntry } from '../types';
 
 export type ExtSource = 'TIPORACLE' | 'TIPORACLE_PICK' | 'TIPORACLE_3ODDS' | 'FOOTYACCA' | 'FOOTYACCA_BTTS' | 'FOOTYACCA_OVER25' | 'FOOTBALLPARK' | 'FOOTBALLSUPER' | 'BETCLEVER' | 'FREETIPS_DOUBLE' | 'BETMINES_RISK' | 'ZULUBET';
 export const EXT_SOURCES: ExtSource[] = ['TIPORACLE', 'TIPORACLE_PICK', 'TIPORACLE_3ODDS', 'FOOTYACCA', 'FOOTYACCA_BTTS', 'FOOTYACCA_OVER25', 'FOOTBALLPARK', 'FOOTBALLSUPER', 'BETCLEVER', 'FREETIPS_DOUBLE', 'BETMINES_RISK', 'ZULUBET'];
 
 export interface ExtTipRecord {
   id: number;
+  entry: TipEntry;
   source: ExtSource;
   date: string;
   rank: number;
@@ -41,8 +44,8 @@ export interface ExtStats {
 }
 
 /** Insert tips that are not stored yet (unique on source+date+rank). Returns how many were new. */
-export async function saveExtTips(tips: ExtScrapedTip[]): Promise<number> {
-  const data = tips.map(({ legs, ...t }) => ({ ...t, legs: legs ? JSON.stringify(legs) : null }));
+export async function saveExtTips(tips: ExtScrapedTip[], entry: TipEntry = null): Promise<number> {
+  const data = tips.map(({ legs, ...t }) => ({ ...t, entry, legs: legs ? JSON.stringify(legs) : null }));
   const result = await prisma.extTip.createMany({ data, skipDuplicates: true });
   return result.count;
 }
@@ -54,6 +57,7 @@ export async function getExtTips(source: ExtSource): Promise<ExtTipRecord[]> {
   });
   return rows.map((r) => ({
     id: r.id,
+    entry: r.entry as TipEntry,
     source: r.source as ExtSource,
     date: r.date,
     rank: r.rank,
@@ -140,12 +144,21 @@ export async function updateExtTipResult(
   homeScore: number,
   awayScore: number
 ) {
-  return prisma.extTip.update({ where: { id }, data: { status, homeScore, awayScore } });
+  // Not if it was settled by hand while the resolver was running.
+  return prisma.extTip.updateMany({ where: { id, status: 'PENDING' }, data: { status, homeScore, awayScore } });
 }
 
-/** Persist per-leg progress of a multi-match ticket; the ticket status follows from its legs. */
-export async function updateExtTipLegs(id: number, status: 'PENDING' | 'WIN' | 'LOSS', legs: ExtLeg[]) {
-  return prisma.extTip.update({ where: { id }, data: { status, legs: JSON.stringify(legs) } });
+/**
+ * Persist per-leg progress of a multi-match ticket; the ticket status follows from its legs. Legs settled or moved by hand
+ * since the resolver read them are kept (mergeLegs). Returns the resulting ticket status.
+ */
+export async function saveFoundLegs(id: number, found: ExtLeg[]): Promise<string> {
+  const row = await prisma.extTip.findUniqueOrThrow({ where: { id }, select: { status: true, legs: true } });
+  if (!row.legs || !['PENDING', 'LOSS'].includes(row.status)) return row.status; // settled or voided by hand
+  const legs = mergeLegs(JSON.parse(row.legs) as ExtLeg[], found);
+  const status = ticketResult(legs) ?? row.status;
+  await prisma.extTip.updateMany({ where: { id, status: row.status, legs: row.legs }, data: { status, legs: JSON.stringify(legs) } });
+  return status;
 }
 
 /** Subset of `tips` that are not stored yet (unique on source, date, rank) — call before saveExtTips. */

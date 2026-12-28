@@ -2,7 +2,6 @@
 // Corrects the kickoff of one match on a multi-match ticket (table ExtTip) that was postponed or published under a wrong
 // date. Results are only looked up within a day of the stored kickoff, so such a match would never be settled.
 import { prisma } from '../src/lib/db/prisma';
-import { updateExtTipLegs } from '../src/lib/services/extTipService';
 import type { ExtLeg } from '../src/lib/scraper/tiporacle';
 
 async function main() {
@@ -21,7 +20,8 @@ async function main() {
   const { id, legs, i } = hits[0];
   const old = legs[i].kickoffIso;
   legs[i] = { ...legs[i], kickoffIso: new Date(kickoff).toISOString() };
-  await updateExtTipLegs(id, 'PENDING', legs);
+  // movedTo: the ticket is given up on 7 days after this kickoff, not after its own date.
+  await prisma.extTip.update({ where: { id }, data: { legs: JSON.stringify(legs), movedTo: new Date(kickoff) } });
   console.log(`✓ ${source} ${date} (id=${id}): ${legs[i].homeTeam} vs ${legs[i].awayTeam} ${old} → ${legs[i].kickoffIso}`);
 }
 

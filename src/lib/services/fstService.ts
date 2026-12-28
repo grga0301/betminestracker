@@ -1,6 +1,6 @@
 // src/lib/services/fstService.ts
 import { prisma } from '../db/prisma';
-import type { FstTipRecord, FstStats } from '../types';
+import type { FstTipRecord, FstStats, TipEntry } from '../types';
 
 export async function saveFstTip(tip: {
   date: string;
@@ -10,7 +10,7 @@ export async function saveFstTip(tip: {
   market: string;
   kickoff: string;
   odd: number;
-}): Promise<{ saved: boolean; alreadyExists: boolean }> {
+}, entry: TipEntry = null): Promise<{ saved: boolean; alreadyExists: boolean }> {
   const existing = await prisma.fstTip.findUnique({ where: { date: tip.date } });
   if (existing) return { saved: false, alreadyExists: true };
 
@@ -21,7 +21,7 @@ export async function saveFstTip(tip: {
   });
   if (repeat) return { saved: false, alreadyExists: true };
 
-  await prisma.fstTip.create({ data: tip });
+  await prisma.fstTip.create({ data: { ...tip, entry } });
   return { saved: true, alreadyExists: false };
 }
 
@@ -29,6 +29,7 @@ export async function getAllFstTips(): Promise<FstTipRecord[]> {
   const rows = await prisma.fstTip.findMany({ orderBy: { date: 'desc' } });
   return rows.map((r) => ({
     id: r.id,
+    entry: r.entry as TipEntry,
     date: r.date,
     homeTeam: r.homeTeam,
     awayTeam: r.awayTeam,
@@ -79,8 +80,9 @@ export async function updateFstTipResult(
   awayScore: number,
   status: string
 ) {
-  return prisma.fstTip.update({
-    where: { id },
+  // Not if it was settled by hand while the resolver was running.
+  return prisma.fstTip.updateMany({
+    where: { id, status: 'PENDING' },
     data: { homeScore, awayScore, status },
   });
 }

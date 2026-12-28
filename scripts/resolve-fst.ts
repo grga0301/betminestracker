@@ -5,6 +5,7 @@ import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { getPendingFstTips, updateFstTipResult, getAllFstTips } from '../src/lib/services/fstService';
 import { checkAgainstExtraTime, fetchScoreFromSportsDB, kickoffMsFrom, matchCanBeOver, teamsMatch } from '../src/lib/services/fstResultFetcher';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
+import { matchTime } from '../src/lib/matchTime';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
 
 function findInDailyResults(
@@ -45,9 +46,9 @@ async function main() {
     console.log(`─── FST Tip ${tip.date}: ${tip.homeTeam} vs ${tip.awayTeam} ───`);
     console.log(`    Pick: ${tip.pick} | Market: ${tip.market}`);
 
-    const kickoffMs = kickoffMsFrom(tip.date, tip.kickoff);
+    const { date, kickoffMs } = matchTime(tip);
     // Covers the BetMines fallbacks below too: before kickoff they can only return another match or a "0-0" placeholder.
-    if (!matchCanBeOver(tip.date, kickoffMs)) {
+    if (!matchCanBeOver(date, kickoffMs)) {
       console.log('  ⏳ Match not over yet — keeping PENDING\n');
       continue;
     }
@@ -56,10 +57,10 @@ async function main() {
 
     // 1. Try TheSportsDB
     console.log('  🔍 Trying TheSportsDB...');
-    score = await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, tip.date, kickoffMs);
+    score = await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, date, kickoffMs);
     // FST publishes the pick the day before, so the stored date can be a day earlier than the match.
     const nextDay = new Date(Date.parse(tip.date) + 864e5).toISOString().slice(0, 10);
-    score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, nextDay, kickoffMsFrom(nextDay, tip.kickoff));
+    if (!tip.movedTo) score ??= await fetchScoreFromSportsDB(tip.homeTeam, tip.awayTeam, nextDay, kickoffMsFrom(nextDay, tip.kickoff));
     const fromCascade = !!score;
     if (score) {
       console.log(`  ✓ Found: ${score.homeScore}-${score.awayScore}`);
@@ -90,7 +91,7 @@ async function main() {
     }
 
     // The BetMines pages do not say how long a match lasted; bets settle at 90 minutes.
-    if (score && !fromCascade) score = await checkAgainstExtraTime(score, tip.homeTeam, tip.awayTeam, tip.date);
+    if (score && !fromCascade) score = await checkAgainstExtraTime(score, tip.homeTeam, tip.awayTeam, date);
 
     if (!score) {
       console.log('  ⏳ Result not found — keeping PENDING\n');

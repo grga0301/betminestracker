@@ -56,6 +56,18 @@ function inferMarket(pick: string, homeTeam: string, awayTeam: string): string {
   return pick;
 }
 
+/**
+ * Home and away team. The card names the picked team and its opponent: "Wrexham to Win / at Stoke City" (picked team away) or
+ * "Worthing to Win / vs Aldershot" (picked team at home). The team images, when there, are in home/away order.
+ */
+export function fstTeams(pick: string, opponent: string, images: string[]): [home: string, away: string] {
+  const picked = pick.replace(/\s+to\s+win.*/i, '').trim();
+  const m = opponent.trim().match(/^(at|vs?\.?)\s+(.+)$/i);
+  const other = m ? m[2].trim() : opponent.trim();
+  const [home, away] = m && !/^at$/i.test(m[1]) ? [picked, other] : [other, picked];
+  return [images[0] || home, images[1] || away];
+}
+
 const STAKES = [0.5, 1, 2, 5, 10, 15, 20];
 
 /**
@@ -155,10 +167,9 @@ export async function scrapeFstBetOfTheDay(): Promise<ScrapedFstTip | null> {
     return `${String(h).padStart(2, '0')}:${m[2]}`;
   })();
 
-  // Pick and home team
+  // Pick and opponent
   const pick = leg.querySelector('.Leg__win')?.text.trim() ?? '';
   const atText = leg.querySelector('.Leg__lose')?.text.trim() ?? '';
-  const homeTeam = atText.replace(/^at\s+/i, '').trim();
 
   // Team names from background-image style attributes
   const teamDivs = leg.querySelectorAll('.Team--xs');
@@ -168,8 +179,7 @@ export async function scrapeFstBetOfTheDay(): Promise<ScrapedFstTip | null> {
     return m ? decodeURIComponent(m[1]).trim() : '';
   }).filter(Boolean);
 
-  const homeFromImg = teamNames[0] || homeTeam;
-  const awayFromImg = teamNames[1] || pick.replace(/\s+to\s+win.*/i, '').trim();
+  const [homeFromImg, awayFromImg] = fstTeams(pick, atText, teamNames);
 
   // Best odds from BetGrid
   const betGrid = card.querySelector('.BetGrid');

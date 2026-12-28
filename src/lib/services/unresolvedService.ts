@@ -13,7 +13,8 @@ export async function giveUpOldPending(days = UNRESOLVED_AFTER_DAYS): Promise<nu
   const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   let total = 0;
   try {
-    const where = { status: 'PENDING', date: { lt: cutoff } };
+    // A match moved to a later day by hand gets its full time from that day.
+    const where = { status: 'PENDING', date: { lt: cutoff }, OR: [{ movedTo: null }, { movedTo: { lt: new Date(cutoff) } }] };
     const fst = await prisma.fstTip.updateMany({ where, data: { status: 'UNRESOLVED' } });
     const ft = await prisma.ftTip.updateMany({ where, data: { status: 'UNRESOLVED' } });
     const ext = await prisma.extTip.updateMany({ where, data: { status: 'UNRESOLVED' } });
@@ -21,7 +22,7 @@ export async function giveUpOldPending(days = UNRESOLVED_AFTER_DAYS): Promise<nu
 
     // BetMines: stale pending selections, then re-evaluate their doubles (a LOSS still wins over UNRESOLVED).
     const sels = await prisma.betSelection.findMany({
-      where: { resultStatus: 'PENDING', double: { date: { lt: cutoff } } },
+      where: { resultStatus: 'PENDING', kickoff: { lt: cutoff }, double: { date: { lt: cutoff } } },
       select: { id: true, doubleId: true },
     });
     if (sels.length > 0) {

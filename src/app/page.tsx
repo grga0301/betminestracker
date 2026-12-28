@@ -61,7 +61,10 @@ export default function HomePage() {
         <StreakAlert />
         <SourceHealth />
 
-        <div className="flex justify-end mb-3">
+        <div className="flex justify-end gap-5 mb-3">
+          <Link href="/unresolved" className="text-[11px] uppercase tracking-wider text-[var(--accent)] hover:underline">
+            Neriješeni tipovi →
+          </Link>
           <Link href="/dashboard" className="text-[11px] uppercase tracking-wider text-[var(--accent)] hover:underline">
             Dashboard →
           </Link>

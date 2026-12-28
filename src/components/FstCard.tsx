@@ -1,6 +1,7 @@
 // src/components/FstCard.tsx
 import type { FstTipRecord } from '@/lib/types';
 import { StatusBadge } from './StatusBadge';
+import { EntryBadge } from './EntryBadge';
 
 interface Props {
   tip: FstTipRecord;
@@ -49,6 +50,7 @@ export function FstCard({ tip, index }: Props) {
             <span className="text-[10px] uppercase tracking-widest text-[var(--chalk-dim)]/60">
               FreeSuperTips · BOTD
             </span>
+            <EntryBadge entry={tip.entry} />
           </div>
         </div>
         <StatusBadge status={tip.status} size="lg" />

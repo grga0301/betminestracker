@@ -1,6 +1,7 @@
 'use client';
 import type { FtTipRecord } from '@/lib/services/ftService';
 import { StatusBadge } from './StatusBadge';
+import { EntryBadge } from './EntryBadge';
 
 interface Props {
   tip: FtTipRecord;
@@ -48,6 +49,7 @@ export function FtCard({ tip, index }: Props) {
             @{tip.odd.toFixed(2)}
           </span>
         )}
+        <EntryBadge entry={tip.entry} />
         {hasScore && (
           <span className="font-mono-data text-sm text-[var(--chalk-dim)] ml-auto">
             {tip.homeScore}–{tip.awayScore}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ExtSource, ExtStats, ExtTipRecord } from '@/lib/services/extTipService';
 import { StatusBadge } from './StatusBadge';
+import { EntryBadge } from './EntryBadge';
 import { ALERT_STREAK } from '@/lib/streak';
 import { ViewMoreButton, PREVIEW_LIMIT } from './ViewMoreButton';
 
@@ -139,6 +140,7 @@ export function ExtSection({ source, title, blurb }: Props) {
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
+                    <EntryBadge entry={t.entry} />
                     {t.homeScore !== null && t.awayScore !== null && (
                       <span className="font-mono-data text-xs text-[var(--chalk-dim)]">{t.homeScore}–{t.awayScore}</span>
                     )}

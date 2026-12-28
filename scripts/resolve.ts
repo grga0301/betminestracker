@@ -6,6 +6,7 @@ import { giveUpOldPending } from '../src/lib/services/unresolvedService';
 import { withLossStreakAlert } from '../src/lib/services/streakAlertService';
 import { PrismaClient } from '@prisma/client';
 import { scrapeResultsFromDailyPage, scrapeMatchResult } from '../src/lib/scraper/betmines';
+import { lookupDay } from '../src/lib/matchTime';
 import { evaluateDouble } from '../src/lib/services/resultEvaluator';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
 import { MATCH_DURATION_MS, checkAgainstExtraTime, fetchScoreFromSportsDB, teamsMatch } from '../src/lib/services/fstResultFetcher';
@@ -70,6 +71,7 @@ async function main() {
 
         console.log(`  🔍 Checking: ${sel.homeTeam} vs ${sel.awayTeam}...`);
 
+        const day = lookupDay(double.date, sel.kickoff);
         let score: { homeScore: number; awayScore: number } | null = null;
 
         // 1. Try daily page results first (only --with-score elements = finished matches)
@@ -95,7 +97,7 @@ async function main() {
 
         // The BetMines pages do not say how long a match lasted; bets settle at 90 minutes.
         if (score) {
-          score = await checkAgainstExtraTime(score, sel.homeTeam, sel.awayTeam, double.date);
+          score = await checkAgainstExtraTime(score, sel.homeTeam, sel.awayTeam, day);
           if (!score) {
             console.log(`  ⏳ Went to extra time and the 90-minute score is unknown — keeping PENDING`);
             continue;
@@ -105,7 +107,7 @@ async function main() {
         if (!score) {
           // 3. Fallback: TheSportsDB + ESPN + SofaScore
           console.log(`     Trying TheSportsDB / ESPN / SofaScore...`);
-          score = await fetchScoreFromSportsDB(sel.homeTeam, sel.awayTeam, double.date, sel.kickoff ? new Date(sel.kickoff).getTime() : undefined);
+          score = await fetchScoreFromSportsDB(sel.homeTeam, sel.awayTeam, day, sel.kickoff ? new Date(sel.kickoff).getTime() : undefined);
           if (score) {
             console.log(`     ✓ External API: ${score.homeScore}-${score.awayScore}`);
           }
@@ -130,8 +132,9 @@ async function main() {
           continue;
         }
 
-        await prisma.betSelection.update({
-          where: { id: sel.id },
+        // Not if it was settled by hand while this run was going on.
+        await prisma.betSelection.updateMany({
+          where: { id: sel.id, resultStatus: 'PENDING' },
           data: {
             homeScore: score.homeScore,
             awayScore: score.awayScore,
@@ -156,8 +159,8 @@ async function main() {
       const newStatus = evaluateDouble(statuses);
 
       if (newStatus !== 'PENDING') {
-        await prisma.betDouble.update({
-          where: { id: double.id },
+        await prisma.betDouble.updateMany({
+          where: { id: double.id, status: 'PENDING' },
           data: { status: newStatus },
         });
 

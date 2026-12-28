@@ -3,6 +3,9 @@
 export type DoubleStatus = 'PENDING' | 'WIN' | 'LOSS' | 'VOID' | 'UNRESOLVED';
 export type SelectionStatus = 'PENDING' | 'WIN' | 'LOSS' | 'VOID' | 'UNRESOLVED';
 
+/** null = found by a scraper; otherwise typed in by hand, before or after kickoff. */
+export type TipEntry = 'MANUAL' | 'MANUAL_LATE' | null;
+
 export interface ScrapedSelection {
   homeTeam: string;
   awayTeam: string;
@@ -32,6 +35,7 @@ export interface DoubleRecord {
   totalOdds: number;
   status: DoubleStatus;
   createdAt: string;
+  entry: TipEntry;
   selections: {
     id: number;
     homeTeam: string;
@@ -50,6 +54,7 @@ export interface DoubleRecord {
 
 export interface FstTipRecord {
   id: number;
+  entry: TipEntry;
   date: string;
   homeTeam: string;
   awayTeam: string;

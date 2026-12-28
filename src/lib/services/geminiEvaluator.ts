@@ -246,6 +246,7 @@ export async function evaluateStrict(
   awayScore: number,
   line: number | null = null,
   pick?: string,
+  localOnly = false, // never ask Gemini
 ): Promise<'WIN' | 'LOSS' | 'VOID' | null> {
   // Double chance, draw no bet, win to nil, team goals, goalscorers: the label would settle a different bet (VOID here is
   // a genuine push — a draw-no-bet draw).
@@ -260,7 +261,7 @@ export async function evaluateStrict(
     const whole = evaluateExtMarket(wholePick(pick, market), homeScore, awayScore, homeTeam, awayTeam);
     if (whole) return whole;
     // unknown combination: never fall back to the label — ask Gemini or keep the tip PENDING
-    if (!process.env.GEMINI_API_KEY) return null;
+    if (localOnly || !process.env.GEMINI_API_KEY) return null;
     const g = await evaluateWithGemini(market, pick, homeTeam, awayTeam, homeScore, awayScore);
     return g === 'WIN' || g === 'LOSS' ? g : null;
   }
@@ -274,7 +275,7 @@ export async function evaluateStrict(
     if (ext) return ext;
   }
 
-  if (!process.env.GEMINI_API_KEY) return null;
+  if (localOnly || !process.env.GEMINI_API_KEY) return null;
   console.log(`  🤖 Unknown market "${market}" / pick "${pick ?? ''}" — asking Gemini...`);
   const g = await evaluateWithGemini(market, pick ?? market, homeTeam, awayTeam, homeScore, awayScore);
   return g === 'WIN' || g === 'LOSS' ? g : null;

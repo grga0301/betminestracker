@@ -1,8 +1,10 @@
 import { prisma } from '../db/prisma';
+import type { TipEntry } from '../types';
 import type { FtScrapedTip } from '../scraper/freetips';
 
 export interface FtTipRecord {
   id: number;
+  entry: TipEntry;
   date: string;
   homeTeam: string;
   awayTeam: string;
@@ -27,7 +29,8 @@ export interface FtStats {
 }
 
 export async function saveFtTip(
-  tip: FtScrapedTip
+  tip: FtScrapedTip,
+  entry: TipEntry = null
 ): Promise<{ saved: boolean; alreadyExists: boolean }> {
   const existing = await prisma.ftTip.findUnique({ where: { date: tip.date } });
   if (existing) return { saved: false, alreadyExists: true };
@@ -38,7 +41,7 @@ export async function saveFtTip(
     where: { homeTeam: tip.homeTeam, awayTeam: tip.awayTeam, date: { gte: since } },
   });
   if (repeat) return { saved: false, alreadyExists: true };
-  await prisma.ftTip.create({ data: tip });
+  await prisma.ftTip.create({ data: { ...tip, entry } });
   return { saved: true, alreadyExists: false };
 }
 
@@ -46,6 +49,7 @@ export async function getAllFtTips(): Promise<FtTipRecord[]> {
   const rows = await prisma.ftTip.findMany({ orderBy: { date: 'desc' } });
   return rows.map((r) => ({
     id: r.id,
+    entry: r.entry as TipEntry,
     date: r.date,
     homeTeam: r.homeTeam,
     awayTeam: r.awayTeam,
@@ -96,5 +100,6 @@ export async function updateFtTipResult(
   homeScore: number,
   awayScore: number
 ) {
-  return prisma.ftTip.update({ where: { id }, data: { status, homeScore, awayScore } });
+  // Not if it was settled by hand while the resolver was running.
+  return prisma.ftTip.updateMany({ where: { id, status: 'PENDING' }, data: { status, homeScore, awayScore } });
 }

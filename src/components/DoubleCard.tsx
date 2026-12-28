@@ -2,6 +2,7 @@
 
 import type { DoubleRecord } from '@/lib/types';
 import { StatusBadge } from './StatusBadge';
+import { EntryBadge } from './EntryBadge';
 
 interface Props {
   double: DoubleRecord;
@@ -61,6 +62,7 @@ export function DoubleCard({ double, index }: Props) {
               ×{double.totalOdds.toFixed(2)}
             </span>
             <span className="text-[var(--chalk-dim)] text-xs">total odds</span>
+            <EntryBadge entry={double.entry} />
           </div>
         </div>
         <StatusBadge status={double.status} size="lg" />

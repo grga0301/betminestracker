@@ -2,14 +2,14 @@
 // All database operations for BetDoubles
 
 import { prisma } from '../db/prisma';
-import type { ScrapedDouble, DoubleRecord, Stats } from '../types';
+import type { ScrapedDouble, DoubleRecord, Stats, TipEntry } from '../types';
 import { evaluateSelection, evaluateDouble } from './resultEvaluator';
 
 /**
  * Save a scraped double to the database.
  * Returns null if double for this date already exists (deduplication).
  */
-export async function saveDouble(data: ScrapedDouble): Promise<{ id: number } | null> {
+export async function saveDouble(data: ScrapedDouble, entry: TipEntry = null): Promise<{ id: number } | null> {
   const existing = await prisma.betDouble.findUnique({
     where: { date: data.date },
   });
@@ -23,6 +23,7 @@ export async function saveDouble(data: ScrapedDouble): Promise<{ id: number } | 
     data: {
       date: data.date,
       totalOdds: data.totalOdds,
+      entry,
       status: 'PENDING',
       selections: {
         create: data.selections.map((s) => ({
@@ -61,6 +62,7 @@ export async function getAllDoubles(): Promise<DoubleRecord[]> {
     totalOdds: d.totalOdds,
     status: d.status as any,
     createdAt: d.createdAt.toISOString(),
+    entry: d.entry as TipEntry,
     selections: d.selections.map((s) => ({
       id: s.id,
       homeTeam: s.homeTeam,
