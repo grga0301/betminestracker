@@ -3,6 +3,7 @@
 // the tip can be typed in, so the day is not lost.
 
 import { randomBytes } from 'node:crypto';
+import type { ScrapeAlert } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { MANUAL_SOURCES, buildManualTip, type ManualInput } from '../manualTip';
 import { isNothingPublished } from '../scraper/nothingPublished';
@@ -55,9 +56,23 @@ export function alertText(failures: number, lastReason: string, nothingPublished
 
 const newToken = () => randomBytes(18).toString('base64url');
 
-/** Sends the one message of that source and day. The row is claimed first, so two workflows at once cannot both send it. */
-async function sendAlert(row: { id: number; source: string; date: string; token: string }, headline: string, detail: string): Promise<void> {
-  const claimed = await prisma.scrapeAlert.updateMany({ where: { id: row.id, sentAt: null, filledAt: null }, data: { sentAt: new Date() } });
+/**
+ * Whether a message is due, given what was sent today. One per source and day, except that "nothing published" may be
+ * followed by one more: when the scraper then fails repeatedly, or finds a tip too late to store it.
+ */
+export function mayAlert(row: { sentAt: Date | null; sentEmpty: boolean; failures: number }, nothingPublished: boolean): boolean {
+  if (row.sentAt === null) return true;
+  return row.sentEmpty && !nothingPublished && (row.failures === 0 || row.failures >= ALERT_AFTER_FAILURES);
+}
+
+/** Sends the message if it is due. The row is claimed first, so two workflows at once cannot both send it. */
+async function sendAlert(row: ScrapeAlert, nothingPublished: boolean): Promise<void> {
+  if (!mayAlert(row, nothingPublished)) return;
+  const [headline, detail] = alertText(row.failures, row.lastReason, nothingPublished);
+  const claimed = await prisma.scrapeAlert.updateMany({
+    where: { id: row.id, sentAt: row.sentAt, sentEmpty: row.sentEmpty, filledAt: null },
+    data: { sentAt: new Date(), sentEmpty: nothingPublished },
+  });
   if (claimed.count === 0) return;
   const sent = await sendTelegramMessage(
     `<b>${escapeHtml(sourceLabel(row.source))}</b> · ${row.date}\n${headline}\n<i>${escapeHtml(detail)}</i>\n\n` +
@@ -65,7 +80,7 @@ async function sendAlert(row: { id: number; source: string; date: string; token:
       `✍️ Upiši ručno: ${SITE}/manual/${row.token}`,
     { linkPreview: false }
   ).catch(() => false);
-  if (!sent) await prisma.scrapeAlert.update({ where: { id: row.id }, data: { sentAt: null } }); // the next run tries again
+  if (!sent) await prisma.scrapeAlert.update({ where: { id: row.id }, data: { sentAt: row.sentAt, sentEmpty: row.sentEmpty } }); // the next run tries again
 }
 
 /**
@@ -84,7 +99,7 @@ export async function alertMissingTips(utcHour = new Date().getUTCHours()): Prom
         update: {},
       });
       console.log(`[ScrapeAlert] ${source}: no tip for ${date}${row.sentAt ? ', alert already sent' : ''}`);
-      await sendAlert(row, ...alertText(row.failures, row.lastReason, isNothingPublished(source)));
+      await sendAlert(row, isNothingPublished(source));
     } catch (e) {
       console.warn(`[ScrapeAlert] ${source}: check failed:`, e instanceof Error ? e.message : e);
     }
@@ -106,9 +121,9 @@ export async function reportScrapeFailure(source: string, err: unknown): Promise
       update: { failures: { increment: 1 }, lastReason },
     });
     console.log(`  [ScrapeAlert] ${source} ${date}: ${row.failures} failure(s) in a row${row.sentAt ? ', alert already sent' : ''}`);
-    if (row.sentAt || !shouldAlert(row.failures, new Date().getUTCHours())) return;
+    if (!shouldAlert(row.failures, new Date().getUTCHours())) return;
 
-    await sendAlert(row, ...alertText(row.failures, lastReason, false));
+    await sendAlert(row, false);
   } catch (e) {
     console.warn('[ScrapeAlert] could not report the failure:', e instanceof Error ? e.message : e);
   }
@@ -117,7 +132,7 @@ export async function reportScrapeFailure(source: string, err: unknown): Promise
 /** The page could be read (even if it had no tip): earlier failures of the day no longer count. Never throws. */
 export async function reportScrapeOk(source: string): Promise<void> {
   try {
-    await prisma.scrapeAlert.updateMany({ where: { source, date: utcToday(), sentAt: null }, data: { failures: 0 } });
+    await prisma.scrapeAlert.updateMany({ where: { source, date: utcToday(), OR: [{ sentAt: null }, { sentEmpty: true }] }, data: { failures: 0 } });
   } catch (e) {
     console.warn('[ScrapeAlert] could not reset failures:', e instanceof Error ? e.message : e);
   }

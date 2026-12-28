@@ -152,6 +152,7 @@ model ScrapeAlert {
   failures   Int       @default(0) // in a row, without a readable page in between
   lastReason String    @default("")
   sentAt     DateTime?
+  sentEmpty  Boolean   @default(false) // the message sent was only "nothing published": one more may follow
   filledAt   DateTime?
   createdAt  DateTime  @default(now())
 

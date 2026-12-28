@@ -1,6 +1,6 @@
 // npm run test:manual — manual entry of a tip and the "scraping failed" alert rules (no network, no database).
 import { MANUAL_SOURCES, buildManualTip, marketsFor, zagrebToUtc, type ManualMatch } from '../src/lib/manualTip';
-import { alertText, shortReason, shouldAlert } from '../src/lib/services/scrapeAlertService';
+import { alertText, mayAlert, shortReason, shouldAlert } from '../src/lib/services/scrapeAlertService';
 import { parseBetClever } from '../src/lib/scraper/betclever';
 import { parseFootyAccumulators } from '../src/lib/scraper/footyaccumulators';
 import { isNothingPublished } from '../src/lib/scraper/nothingPublished';
@@ -93,6 +93,12 @@ function expected(market: string, h: number, a: number): string {
   check('alert: first failure waits', shouldAlert(1, 12), false);
   check('alert: not at night', shouldAlert(5, 6), false);
   check('alert: second failure in the morning', shouldAlert(2, 8), true);
+  const sentAt = new Date();
+  check('second message: after an ordinary alert never', mayAlert({ sentAt, sentEmpty: false, failures: 5 }, false), false);
+  check('second message: still nothing published', mayAlert({ sentAt, sentEmpty: true, failures: 0 }, true), false);
+  check('second message: one failure waits', mayAlert({ sentAt, sentEmpty: true, failures: 1 }, false), false);
+  check('second message: failing repeatedly', mayAlert({ sentAt, sentEmpty: true, failures: 2 }, false), true);
+  check('second message: tip appeared but was missed', mayAlert({ sentAt, sentEmpty: true, failures: 0 }, false), true);
   check('text: page without a tip', alertText(0, '', true)[0], 'ℹ️ Izvor danas nije objavio tip.');
   check('text: failed scrape', alertText(2, 'HTTP 403', false), ['⚠️ Scrapanje nije uspjelo, upiši tip ručno.', '2× zaredom: HTTP 403']);
   check('text: read, but nothing stored', alertText(0, '', false)[0], '⚠️ Tip za danas nije spremljen, provjeri izvor.');

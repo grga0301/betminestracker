@@ -1,0 +1,1 @@
+ALTER TABLE "ScrapeAlert" ADD COLUMN "sentEmpty" BOOLEAN NOT NULL DEFAULT false;
