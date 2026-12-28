@@ -10,6 +10,7 @@
 
 import { parse } from 'node-html-parser';
 import type { ExtScrapedTip } from './tiporacle';
+import { noteNothingPublished } from './nothingPublished';
 import { zagrebTime } from './footyaccumulators';
 
 const URL = 'https://betclever.com/football-tips/bet-of-the-day/';
@@ -63,6 +64,7 @@ export function parseBetClever(html: string, now = Date.now()): ExtScrapedTip[] 
   const pick = root.querySelector('.tips-pick');
   if (!pick) {
     console.log('  [BetClever] no free pick on the page');
+    noteNothingPublished('BETCLEVER');
     return [];
   }
 

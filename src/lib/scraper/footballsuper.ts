@@ -8,6 +8,7 @@
 
 import { parse } from 'node-html-parser';
 import type { ExtScrapedTip } from './tiporacle';
+import { noteNothingPublished } from './nothingPublished';
 
 const URL = 'https://www.footballsuper.tips/football-accumulators-tips/football-tips-prediction-of-the-day/';
 const UA =
@@ -82,6 +83,7 @@ export async function scrapeFootballSuperToday(): Promise<ExtScrapedTip[]> {
       }
       if (res.ok && footballSuperHasNoTip(body)) {
         console.log(`  (footballsuper via ${r.name}: the site has published no tip for today)`);
+        noteNothingPublished('FOOTBALLSUPER');
         return [];
       }
       failures.push(`${r.name}: HTTP ${res.status}, ${body.length}B`);

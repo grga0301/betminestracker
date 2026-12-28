@@ -6,6 +6,7 @@
 //   - Over 2.5 Tip    → treble, every leg "Over 2.5 Goals"
 
 import type { ExtLeg, ExtScrapedTip, ExtSourceKey } from './tiporacle';
+import { noteNothingPublished } from './nothingPublished';
 
 const BASE = 'https://footyaccumulators.com/football-tips';
 const UA =
@@ -75,6 +76,9 @@ export function parseFootyAccumulators(html: string, cat: FaCategory = FA_CATEGO
   if (!tip) {
     const seen = all.map((t) => `"${t.meta.title}" first kickoff ${kickoffs(t)[0] ?? 'n/a'}`).join('; ') || 'no matching tip in page';
     console.log(`  [FA ${cat.path}] nothing upcoming — ${seen}`);
+    // Only tips of earlier days left on the page: nothing was published for today.
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (all.length > 0 && all.every((t) => (kickoffs(t)[0] ?? today) < today)) noteNothingPublished(cat.source);
     return [];
   }
 

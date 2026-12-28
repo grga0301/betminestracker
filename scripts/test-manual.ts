@@ -1,9 +1,17 @@
 // npm run test:manual — manual entry of a tip and the "scraping failed" alert rules (no network, no database).
 import { MANUAL_SOURCES, buildManualTip, marketsFor, zagrebToUtc, type ManualMatch } from '../src/lib/manualTip';
-import { shortReason, shouldAlert } from '../src/lib/services/scrapeAlertService';
+import { alertText, shortReason, shouldAlert } from '../src/lib/services/scrapeAlertService';
+import { parseBetClever } from '../src/lib/scraper/betclever';
+import { parseFootyAccumulators } from '../src/lib/scraper/footyaccumulators';
+import { isNothingPublished } from '../src/lib/scraper/nothingPublished';
 import { EXT_SOURCES } from '../src/lib/services/extTipService';
 import { evaluateExtMarket } from '../src/lib/services/extTipEvaluator';
 import { evaluateStrict } from '../src/lib/services/geminiEvaluator';
+
+const faPage = (offsetMs: number) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+  component: 'Tipster',
+  data: { tips: [{ meta: { title: 'Bet of the Day', bestOdds: '1/1', grid: [{ match: { team_a_name: 'A', team_b_name: 'B', date_iso: new Date(Date.now() + offsetMs).toISOString() }, selection: { headline: 'A Win' } }] } }] },
+})}</script>`;
 
 delete process.env.GEMINI_API_KEY; // local rules only
 console.warn = () => {};
@@ -85,6 +93,12 @@ function expected(market: string, h: number, a: number): string {
   check('alert: first failure waits', shouldAlert(1, 12), false);
   check('alert: not at night', shouldAlert(5, 6), false);
   check('alert: second failure in the morning', shouldAlert(2, 8), true);
+  check('text: page without a tip', alertText(0, '', true)[0], 'ℹ️ Izvor danas nije objavio tip.');
+  check('text: failed scrape', alertText(2, 'HTTP 403', false), ['⚠️ Scrapanje nije uspjelo, upiši tip ručno.', '2× zaredom: HTTP 403']);
+  check('text: read, but nothing stored', alertText(0, '', false)[0], '⚠️ Tip za danas nije spremljen, provjeri izvor.');
+  parseBetClever('<p>no pick</p>');
+  parseFootyAccumulators(faPage(-24 * 3600e3));
+  check('no tip on the page is noted', ['BETCLEVER', 'FOOTYACCA', 'FOOTBALLPARK'].map(isNothingPublished), [true, true, false]);
   check('reason: one line, keys hidden', shortReason(new Error('HTTP 502 https://x/?token=abc123&url=1\nsecond line')), 'HTTP 502 https://x/?token=***&url=1');
 
   console.log(bad === 0 ? `ALL OK (${total} cases)` : `${bad} of ${total} cases failed`);

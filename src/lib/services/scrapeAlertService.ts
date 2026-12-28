@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { prisma } from '../db/prisma';
 import { MANUAL_SOURCES, buildManualTip, type ManualInput } from '../manualTip';
+import { isNothingPublished } from '../scraper/nothingPublished';
 import { fillFreeRanks } from '../scraper/zulubet';
 import { getStoredMatches, saveExtTips } from './extTipService';
 import { saveDouble } from './doubleService';
@@ -43,6 +44,15 @@ export function shortReason(err: unknown): string {
   return msg.replace(/((?:token|key|apikey|api_key)=)[^&\s"]+/gi, '$1***').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
+/** Headline and detail of the message, so it is clear at once whether anything has to be typed in. */
+export function alertText(failures: number, lastReason: string, nothingPublished: boolean): [headline: string, detail: string] {
+  if (nothingPublished) {
+    return ['ℹ️ Izvor danas nije objavio tip.', 'Stranica je pročitana i na njoj nema tipa. Ako ga ni ti ne vidiš, ne treba ništa upisivati.'];
+  }
+  if (failures > 0) return ['⚠️ Scrapanje nije uspjelo, upiši tip ručno.', `${failures}× zaredom: ${lastReason}`];
+  return ['⚠️ Tip za danas nije spremljen, provjeri izvor.', 'Utakmica je možda već počela ili se scraper nije pokrenuo. Ako tip postoji, upiši ga ručno.'];
+}
+
 const newToken = () => randomBytes(18).toString('base64url');
 
 /** Sends the one message of that source and day. The row is claimed first, so two workflows at once cannot both send it. */
@@ -50,7 +60,7 @@ async function sendAlert(row: { id: number; source: string; date: string; token:
   const claimed = await prisma.scrapeAlert.updateMany({ where: { id: row.id, sentAt: null, filledAt: null }, data: { sentAt: new Date() } });
   if (claimed.count === 0) return;
   const sent = await sendTelegramMessage(
-    `⚠️ <b>${escapeHtml(sourceLabel(row.source))}</b> · ${row.date}\n${headline}\n<i>${escapeHtml(detail)}</i>\n\n` +
+    `<b>${escapeHtml(sourceLabel(row.source))}</b> · ${row.date}\n${headline}\n<i>${escapeHtml(detail)}</i>\n\n` +
       `🔗 Izvor: ${escapeHtml(MANUAL_SOURCES[row.source].url)}\n` +
       `✍️ Upiši ručno: ${SITE}/manual/${row.token}`,
     { linkPreview: false }
@@ -74,8 +84,7 @@ export async function alertMissingTips(utcHour = new Date().getUTCHours()): Prom
         update: {},
       });
       console.log(`[ScrapeAlert] ${source}: no tip for ${date}${row.sentAt ? ', alert already sent' : ''}`);
-      await sendAlert(row, 'Danas još nema spremljenog tipa.',
-        row.failures > 0 ? row.lastReason : 'Scraper ga nije našao: izvor ga možda nije objavio ili je utakmica već počela.');
+      await sendAlert(row, ...alertText(row.failures, row.lastReason, isNothingPublished(source)));
     } catch (e) {
       console.warn(`[ScrapeAlert] ${source}: check failed:`, e instanceof Error ? e.message : e);
     }
@@ -99,7 +108,7 @@ export async function reportScrapeFailure(source: string, err: unknown): Promise
     console.log(`  [ScrapeAlert] ${source} ${date}: ${row.failures} failure(s) in a row${row.sentAt ? ', alert already sent' : ''}`);
     if (row.sentAt || !shouldAlert(row.failures, new Date().getUTCHours())) return;
 
-    await sendAlert(row, `Scrapanje ne uspijeva (${row.failures}× zaredom), nema tipa za danas.`, lastReason);
+    await sendAlert(row, ...alertText(row.failures, lastReason, false));
   } catch (e) {
     console.warn('[ScrapeAlert] could not report the failure:', e instanceof Error ? e.message : e);
   }
