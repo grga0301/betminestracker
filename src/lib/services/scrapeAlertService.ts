@@ -86,8 +86,9 @@ async function sendAlert(row: ScrapeAlert, nothingPublished: boolean): Promise<v
 /**
  * The safety net: from MISSING_FROM_UTC_HOUR on, every source without a tip for today gets its message, whatever the reason
  * (nothing published, match already started, its scraper never ran). No source may lose a day unnoticed. Never throws.
+ * `firstOnly` is for a caller that has not read the pages itself (Vercel): it cannot tell whether a follow-up is due.
  */
-export async function alertMissingTips(utcHour = new Date().getUTCHours()): Promise<void> {
+export async function alertMissingTips(utcHour = new Date().getUTCHours(), opts: { firstOnly?: boolean } = {}): Promise<void> {
   if (utcHour < MISSING_FROM_UTC_HOUR) return;
   const date = utcToday();
   for (const source of Object.keys(MANUAL_SOURCES)) {
@@ -99,6 +100,7 @@ export async function alertMissingTips(utcHour = new Date().getUTCHours()): Prom
         update: {},
       });
       console.log(`[ScrapeAlert] ${source}: no tip for ${date}${row.sentAt ? ', alert already sent' : ''}`);
+      if (opts.firstOnly && row.sentAt) continue;
       await sendAlert(row, isNothingPublished(source));
     } catch (e) {
       console.warn(`[ScrapeAlert] ${source}: check failed:`, e instanceof Error ? e.message : e);

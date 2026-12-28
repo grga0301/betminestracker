@@ -13,7 +13,7 @@ import { parseBetClever } from '../src/lib/scraper/betclever';
 import { correctKickoffs, findKickoff } from '../src/lib/scraper/betminesKickoffs';
 import { fillFreeRanks } from '../src/lib/scraper/zulubet';
 import { footballSuperHasNoTip, parseFootballSuper } from '../src/lib/scraper/footballsuper';
-import { workflowsForSlot } from '../src/lib/cronSlots';
+import { checksMissingTips, workflowsForSlot } from '../src/lib/cronSlots';
 import { sourceHealth } from '../src/lib/sourceHealth';
 
 let total = 0;
@@ -188,6 +188,8 @@ check('footballsuper: empty tip box is an empty day, a filled one is not', ['<di
 check('cron: morning slot also starts BetMines and FreeTips', workflowsForSlot('08', 8), ['daily-ext-tips.yml', 'daily-scrape.yml', 'daily-scrape-ft.yml', 'daily-scrape-fst.yml']);
 check('cron: BetMines never outside its window', workflowsForSlot('08', 15), ['daily-ext-tips.yml', 'daily-scrape-ft.yml', 'daily-scrape-fst.yml']);
 check('cron: evening slot', workflowsForSlot('18', 18), ['daily-ext-tips.yml']);
+check('cron: missing-tip check without GitHub', [checksMissingTips('12', 12, false), checksMissingTips('12', 12, true), checksMissingTips('15', 15, false), checksMissingTips('18', 18, false)], [false, true, true, true]);
+check('cron: no missing-tip check in the morning', [checksMissingTips('08', 8, true), checksMissingTips('15', 9, false)], [false, false]);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──
 const faPage = (title: string, kickoff: string) =>

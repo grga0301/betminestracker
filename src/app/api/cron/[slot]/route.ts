@@ -4,7 +4,8 @@
 // The route is public unless CRON_SECRET is set in Vercel; a workflow is not started if its last run began under 30 min ago.
 
 import { NextResponse } from 'next/server';
-import { workflowsForSlot } from '@/lib/cronSlots';
+import { checksMissingTips, workflowsForSlot } from '@/lib/cronSlots';
+import { alertMissingTips } from '@/lib/services/scrapeAlertService';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +51,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ slot
   };
 
   const { slot } = await params;
-  const results = await Promise.all(workflowsForSlot(slot, new Date().getUTCHours()).map((w) => startWorkflow(w, headers)));
-  return NextResponse.json({ results }, { status: results.some((r) => r.error) ? 502 : 200 });
+  const utcHour = new Date().getUTCHours();
+  const results = await Promise.all(workflowsForSlot(slot, utcHour).map((w) => startWorkflow(w, headers)));
+  // Works without GitHub: Telegram and the database are reached from here.
+  const checkedMissing = checksMissingTips(slot, utcHour, results.some((r) => r.workflow === 'daily-ext-tips.yml' && r.error));
+  if (checkedMissing) await alertMissingTips(utcHour, { firstOnly: true });
+  return NextResponse.json({ results, checkedMissing }, { status: results.some((r) => r.error) ? 502 : 200 });
 }
