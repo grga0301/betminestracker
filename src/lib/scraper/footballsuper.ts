@@ -51,8 +51,12 @@ export function parseFootballSuper(html: string, today = new Date().toISOString(
   ];
 }
 
-/** The site's own notice on a day without a pick: a valid answer, not a broken scraper. */
-export const footballSuperHasNoTip = (html: string) => html.includes('noaccastodaynow');
+/** A day without a pick is a valid answer, not a broken scraper: the site's own notice, or its tip box left empty (2026-12-28). */
+export function footballSuperHasNoTip(html: string): boolean {
+  if (html.includes('noaccastodaynow')) return true;
+  const box = parse(html).querySelector('.classchetips');
+  return !!box && box.text.trim() === '' && !html.includes('checktipcss');
+}
 
 export async function scrapeFootballSuperToday(): Promise<ExtScrapedTip[]> {
   const jinaKey = process.env.JINA_API_KEY;
@@ -72,7 +76,9 @@ export async function scrapeFootballSuperToday(): Promise<ExtScrapedTip[]> {
       const body = await res.text();
       if (res.ok && body.includes('checktipcss')) {
         console.log(`  (footballsuper fetched via ${r.name})`);
-        return parseFootballSuper(body);
+        const tips = parseFootballSuper(body);
+        if (tips.length === 0) throw new Error('tip block unreadable (page layout changed?)');
+        return tips;
       }
       if (res.ok && footballSuperHasNoTip(body)) {
         console.log(`  (footballsuper via ${r.name}: the site has published no tip for today)`);

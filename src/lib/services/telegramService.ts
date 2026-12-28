@@ -2,13 +2,14 @@
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
-export async function sendTelegramMessage(text: string): Promise<void> {
+/** Returns whether Telegram accepted the message. */
+export async function sendTelegramMessage(text: string, opts: { linkPreview?: boolean } = {}): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
 
   if (!token || !chatId) {
     console.warn('[Telegram] TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set — skipping notification.');
-    return;
+    return false;
   }
 
   const res = await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
@@ -18,15 +19,17 @@ export async function sendTelegramMessage(text: string): Promise<void> {
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
+      ...(opts.linkPreview === false ? { link_preview_options: { is_disabled: true } } : {}),
     }),
   });
 
   if (!res.ok) {
     const err = await res.text();
     console.error('[Telegram] Failed to send message:', err);
-  } else {
-    console.log('[Telegram] Notification sent.');
+    return false;
   }
+  console.log('[Telegram] Notification sent.');
+  return true;
 }
 
 // ── Notifications ────────────────────────────────────────────────────────────
@@ -54,7 +57,7 @@ export function sourceLabel(key: string): string {
   return SOURCE_LABELS[key] ?? key;
 }
 
-function esc(s: string | number | null | undefined): string {
+export function escapeHtml(s: string | number | null | undefined): string {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
@@ -72,11 +75,11 @@ export async function notifyNewTips(source: string, date: string, tips: NotifyTi
   try {
     const lines = tips.map(
       (t) =>
-        `• <b>${esc(t.homeTeam)} – ${esc(t.awayTeam)}</b>\n   ${esc(t.market)}` +
-        `${t.odd ? ` @ ${t.odd}` : ''}${t.kickoff ? ` · ${esc(t.kickoff)}` : ''}`
+        `• <b>${escapeHtml(t.homeTeam)} – ${escapeHtml(t.awayTeam)}</b>\n   ${escapeHtml(t.market)}` +
+        `${t.odd ? ` @ ${t.odd}` : ''}${t.kickoff ? ` · ${escapeHtml(t.kickoff)}` : ''}`
     );
     const total = totalOdds ? `\nUkupni koeficijent: <b>×${totalOdds.toFixed(2)}</b>` : '';
-    await sendTelegramMessage(`🆕 <b>${esc(sourceLabel(source))}</b> · ${esc(date)}\n${lines.join('\n')}${total}`);
+    await sendTelegramMessage(`🆕 <b>${escapeHtml(sourceLabel(source))}</b> · ${escapeHtml(date)}\n${lines.join('\n')}${total}`);
   } catch (e) {
     console.warn('[Telegram] notifyNewTips failed:', e);
   }
@@ -94,8 +97,8 @@ export async function notifyResult(
     const icon = status === 'WIN' ? '🟢' : '🔴';
     const result = score && score.homeScore !== null && score.awayScore !== null ? ` (${score.homeScore}-${score.awayScore})` : '';
     await sendTelegramMessage(
-      `${icon} <b>${esc(sourceLabel(source))}</b> · ${status}\n` +
-        `${esc(tip.homeTeam)} – ${esc(tip.awayTeam)}${result}\n${esc(tip.market)}${tip.odd ? ` @ ${tip.odd}` : ''}`
+      `${icon} <b>${escapeHtml(sourceLabel(source))}</b> · ${status}\n` +
+        `${escapeHtml(tip.homeTeam)} – ${escapeHtml(tip.awayTeam)}${result}\n${escapeHtml(tip.market)}${tip.odd ? ` @ ${tip.odd}` : ''}`
     );
   } catch (e) {
     console.warn('[Telegram] notifyResult failed:', e);

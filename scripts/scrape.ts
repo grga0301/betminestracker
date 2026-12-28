@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { scrapeBetMinesDaily } from '../src/lib/scraper/betmines';
 import { correctKickoffs, fetchFixtures } from '../src/lib/scraper/betminesKickoffs';
 import { zagrebTime } from '../src/lib/scraper/footyaccumulators';
+import { reportScrapeFailure } from '../src/lib/services/scrapeAlertService';
 import type { ScrapedDouble } from '../src/lib/types';
 import type { ExtLeg, ExtScrapedTip } from '../src/lib/scraper/tiporacle';
 
@@ -172,16 +173,23 @@ async function main() {
       if (double) await saveDouble(double);
       else {
         console.error('✗ No double found on BetMines today.');
+        await reportScrapeFailure('BETMINES', 'Double not found on the page');
         failed = true;
       }
     }
     if (needRisk) {
       if (risk) await saveRisk(risk);
-      else console.error('✗ No Risk bet found on BetMines today.');
+      else {
+        console.error('✗ No Risk bet found on BetMines today.');
+        await reportScrapeFailure('BETMINES_RISK', 'Risk bet not found on the page');
+      }
     }
     if (failed) process.exit(1);
   } catch (err) {
     console.error('✗ Scrape failed:', err);
+    // One page carries both tickets; a ticket that is already stored is not reported.
+    await reportScrapeFailure('BETMINES', err);
+    await reportScrapeFailure('BETMINES_RISK', err);
     process.exit(1);
   } finally {
     await prisma.$disconnect();

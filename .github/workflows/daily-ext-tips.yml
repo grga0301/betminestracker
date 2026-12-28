@@ -33,6 +33,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Scrape TipOracle + FootyAccumulators + FootballPark
+        id: scrape
         run: npm run scrape:ext
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -45,3 +46,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+
+      - name: Report a run that broke before scraping
+        if: failure() && steps.scrape.outcome == 'skipped'
+        run: npx tsx scripts/report-scrape-failure.ts TIPORACLE_PICK TIPORACLE_3ODDS FOOTYACCA FOOTBALLPARK FOOTBALLSUPER BETCLEVER FREETIPS_DOUBLE ZULUBET
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

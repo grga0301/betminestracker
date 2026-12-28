@@ -133,7 +133,9 @@ export function fillFreeRanks<T extends { homeTeam: string; awayTeam: string; ra
 /** First-seen picks for today's matches that have not started yet (hourly job; unique key keeps the first). */
 export async function scrapeZulubetToday(): Promise<ExtScrapedTip[]> {
   const today = new Date().toISOString().slice(0, 10);
-  const upcoming = (await fetchZulubetDay(today)).filter(
+  const rows = await fetchZulubetDay(today);
+  if (rows.length === 0) throw new Error('zulubet: no matches on the page (page layout changed?)'); // it lists ~100 every day
+  const upcoming = rows.filter(
     (r) => !r.score && Date.parse(r.kickoffIso) > Date.now() && r.kickoffIso.startsWith(today)
   );
   return selectZuluPicks(upcoming).map((r, i) => toTip(r, i + 1));

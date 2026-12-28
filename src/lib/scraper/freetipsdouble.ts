@@ -186,7 +186,10 @@ export function parseFreeTipsDouble(html: string, now = Date.now(), previewLines
     });
     odds.push(odd);
   }
-  if (legs.length === 0) return [];
+  if (legs.length === 0) {
+    if (cardItems(root).length > 0) throw new Error('freetips double: no readable leg on the card (page layout changed?)');
+    return [];
+  }
 
   const order = legs.map((_, i) => i).sort((a, b) => legs[a].kickoffIso.localeCompare(legs[b].kickoffIso));
   const sorted = order.map((i) => legs[i]);

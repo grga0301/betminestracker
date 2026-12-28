@@ -92,5 +92,7 @@ export async function scrapeFootballParkToday(): Promise<ExtScrapedTip[]> {
   const { html, via } = await fetchHtml();
   console.log(`  (footballpark fetched via ${via})`);
   if (html.includes('botd-empty')) console.log('  (footballpark: the site says no bet of the day is available right now)');
-  return parseFootballPark(html);
+  const tips = parseFootballPark(html);
+  if (tips.length === 0 && !html.includes('botd-empty')) throw new Error('footballpark: pick card unreadable (page layout changed?)');
+  return tips;
 }

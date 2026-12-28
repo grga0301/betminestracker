@@ -26,6 +26,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - name: Scrape FreeTips.com Bet of the Day
+        id: scrape
         run: npm run scrape:ft
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Report a run that broke before scraping
+        if: failure() && steps.scrape.outcome == 'skipped'
+        run: npx tsx scripts/report-scrape-failure.ts FT
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

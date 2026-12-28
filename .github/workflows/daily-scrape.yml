@@ -31,8 +31,15 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Scrape today's double
+        id: scrape
         run: npm run scrape
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SCRAPEDO_TOKEN: ${{ secrets.SCRAPEDO_TOKEN }}
           JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+
+      - name: Report a run that broke before scraping
+        if: failure() && steps.scrape.outcome == 'skipped'
+        run: npx tsx scripts/report-scrape-failure.ts BETMINES BETMINES_RISK
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

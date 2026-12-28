@@ -4,6 +4,7 @@ import { scrapeFstBetOfTheDay } from '../src/lib/scraper/freesupertips';
 import { fetchFixtures, findKickoff } from '../src/lib/scraper/betminesKickoffs';
 import { zagrebTime } from '../src/lib/scraper/footyaccumulators';
 import { saveFstTip } from '../src/lib/services/fstService';
+import { reportScrapeFailure } from '../src/lib/services/scrapeAlertService';
 
 async function main() {
   console.log('╔════════════════════════════════════════╗');
@@ -15,8 +16,7 @@ async function main() {
   const tip = await scrapeFstBetOfTheDay();
 
   if (!tip) {
-    console.log('✗ Could not extract Bet of the Day tip.');
-    process.exit(1);
+    throw new Error('Bet of the Day not found on the page (details in the log above)');
   }
 
   // The card shows a time but no date, and around holidays the tip is published days ahead (24 Dec 2026 for a match on the
@@ -45,7 +45,8 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('✗ scrape-fst failed:', err);
+  await reportScrapeFailure('FST', err);
   process.exit(1);
 });

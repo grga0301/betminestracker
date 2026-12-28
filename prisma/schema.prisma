@@ -141,3 +141,19 @@ model ScheduleCache {
   matches   String   // JSON array of [home, away, homeScore, awayScore, statusType]
   fetchedAt DateTime @default(now())
 }
+
+// Failed scrapes per source and day. After enough failures one Telegram alert goes out; its link carries `token`, which
+// is the only thing that allows a manual entry for that source and day (page /manual/<token>).
+model ScrapeAlert {
+  id         Int       @id @default(autoincrement())
+  source     String    // BETMINES | FST | FT | an ExtTip source
+  date       String
+  token      String    @unique
+  failures   Int       @default(0) // in a row, without a readable page in between
+  lastReason String    @default("")
+  sentAt     DateTime?
+  filledAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([source, date])
+}

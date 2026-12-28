@@ -182,10 +182,11 @@ check('fst: unknown match', findKickoff('Stoke City', 'Derby', stoke, Date.parse
 // ── FootballSuper: a day without a pick ──
 const fsEmpty = "<div class='noaccastodaynow'>No football accumulators tips for today.</div>";
 check('footballsuper: empty day is recognised', [footballSuperHasNoTip(fsEmpty), parseFootballSuper(fsEmpty).length, footballSuperHasNoTip('<p>blocked</p>')], [true, 0, false]);
+check('footballsuper: empty tip box is an empty day, a filled one is not', ['<div class="classchetips">\n \n</div>', '<div class="classchetips"><b>Ajax v PSV</b></div>'].map(footballSuperHasNoTip), [true, false]);
 
 // ── Vercel cron: which workflows a slot starts ──
-check('cron: morning slot also starts BetMines and FreeTips', workflowsForSlot('08', 8), ['daily-ext-tips.yml', 'daily-scrape.yml', 'daily-scrape-ft.yml']);
-check('cron: BetMines never outside its window', workflowsForSlot('08', 15), ['daily-ext-tips.yml', 'daily-scrape-ft.yml']);
+check('cron: morning slot also starts BetMines and FreeTips', workflowsForSlot('08', 8), ['daily-ext-tips.yml', 'daily-scrape.yml', 'daily-scrape-ft.yml', 'daily-scrape-fst.yml']);
+check('cron: BetMines never outside its window', workflowsForSlot('08', 15), ['daily-ext-tips.yml', 'daily-scrape-ft.yml', 'daily-scrape-fst.yml']);
 check('cron: evening slot', workflowsForSlot('18', 18), ['daily-ext-tips.yml']);
 
 // ── FootyAccumulators: stale cached copies are asked for again ──

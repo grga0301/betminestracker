@@ -1,6 +1,7 @@
 // scripts/scrape-ft.ts — npm run scrape:ft
 import { scrapeFtBetOfTheDay } from '../src/lib/scraper/freetips';
 import { saveFtTip } from '../src/lib/services/ftService';
+import { reportScrapeFailure } from '../src/lib/services/scrapeAlertService';
 
 async function main() {
   console.log('╔════════════════════════════════════════╗');
@@ -20,7 +21,8 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('✗ scrape-ft failed:', err);
+  await reportScrapeFailure('FT', err);
   process.exit(1);
 });

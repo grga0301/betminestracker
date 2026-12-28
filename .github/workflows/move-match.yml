@@ -1,0 +1,41 @@
+name: Move Match (manual)
+
+# Correct the kickoff of a postponed / wrongly dated match on a multi-match ticket (scripts/move-match.ts).
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Source key, e.g. TIPORACLE_3ODDS'
+        required: true
+      date:
+        description: 'Ticket date (YYYY-MM-DD)'
+        required: true
+      home:
+        description: 'Home team (substring)'
+        required: true
+      away:
+        description: 'Away team (substring)'
+        required: true
+      kickoff:
+        description: 'New kickoff in UTC, e.g. 2026-12-29T22:00Z'
+        required: true
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsx scripts/move-match.ts "$SOURCE" "$TICKET_DATE" "$HOME_TEAM" "$AWAY_TEAM" "$KICKOFF"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SOURCE: ${{ inputs.source }}
+          TICKET_DATE: ${{ inputs.date }}
+          HOME_TEAM: ${{ inputs.home }}
+          AWAY_TEAM: ${{ inputs.away }}
+          KICKOFF: ${{ inputs.kickoff }}
